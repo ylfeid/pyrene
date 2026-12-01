@@ -45,7 +45,12 @@ uint8_t gic_cpu_init(void)
     mmio_write32(gicc + GICC_BPR, 0);
     mmio_write32(gicc + GICC_CTLR, 1);
 
-    /* The banked targets of the private interrupts name the reading cpu. */
+    return gic_cpu_mask();
+}
+
+/* The banked targets of the private interrupts name the reading cpu. */
+uint8_t gic_cpu_mask(void)
+{
     return mmio_read32(gicd + GICD_ITARGETSR(0)) & 0xff;
 }
 
