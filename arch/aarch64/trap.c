@@ -4,6 +4,7 @@
 #include "esr.h"
 #include "irq.h"
 #include "panic.h"
+#include "percpu.h"
 #include "printk.h"
 #include "sched.h"
 #include "sysreg.h"
@@ -136,8 +137,8 @@ void trap_handler(struct trap_frame *tf, unsigned type)
         return;
     }
 
-    printk("\nexception: %s in thread %u (%s)\n", vector_names[type & 15],
-           current_thread()->tid, current_thread()->name);
+    printk("\nexception: %s on cpu %u in thread %u (%s)\n", vector_names[type & 15],
+           cpu_id(), current_thread()->tid, current_thread()->name);
     if (kind == 0 || kind == 3) {
         printk("  esr: 0x%08lx  ec 0x%02x %s, iss 0x%07lx\n",
                esr, ec, ec_names[ec] ? ec_names[ec] : "reserved", ESR_ISS(esr));
