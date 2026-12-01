@@ -280,7 +280,10 @@ void kernel_main(uintptr_t dtb)
     if (info.bootargs)
         printk("  bootargs:        %s\n", info.bootargs);
         
-    printk("  cpus:            %u\n", info.ncpus);
+    printk("  cpus:            %u (mpidr", info.ncpus);
+    for (unsigned i = 0; i < info.ncpus && i < DT_MAX_CPUS; i++)
+        printk(" %lx", info.cpu_mpidr[i]);
+    printk(")\n");
     for (unsigned i = 0; i < info.nram; i++)
         printk("  ram:             %p - %p (%lu MiB)\n",
                (void *)(uintptr_t)info.ram[i].base,

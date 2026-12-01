@@ -14,6 +14,7 @@ struct dt_state {
     const uint8_t *irqs;
     uint32_t irqs_len;
     int is_chosen;
+    int is_cpu;
     int have_reg;
     uint64_t reg_base;
     const uint8_t *reg;
@@ -41,8 +42,9 @@ static int on_node(void *arg, const struct fdt_node *node)
     st->reg_len = 0;
     st->is_chosen = node->depth == 1 && name_is(node->name, "chosen");
     st->have_reg = 0;
+    st->is_cpu = node->depth == 2 && !strncmp(node->name, "cpu@", 4);
 
-    if (node->depth == 2 && !strncmp(node->name, "cpu@", 4))
+    if (st->is_cpu)
         st->info->ncpus++;
     return 0;
 }
@@ -73,6 +75,9 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
                 info->ram[info->nram].size = fdt_read_cells(e + a * 4, s);
                 info->nram++;
             }
+        } else if (st->is_cpu && len >= a * 4) {
+            if (info->ncpus <= DT_MAX_CPUS)
+                info->cpu_mpidr[info->ncpus - 1] = fdt_read_cells(data, a);
         } else if (len >= a * 4) {
             st->reg = data;
             st->reg_len = len;

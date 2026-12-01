@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #define DT_MAX_REGIONS 8
+#define DT_MAX_CPUS    8
 
 struct dt_region {
     uint64_t base;
@@ -16,6 +17,7 @@ struct dt_info {
     struct dt_region reserved[DT_MAX_REGIONS];
     unsigned nreserved;
     unsigned ncpus;
+    uint64_t cpu_mpidr[DT_MAX_CPUS];
     int has_uart;
     uint64_t uart_base;
     int has_gic;
