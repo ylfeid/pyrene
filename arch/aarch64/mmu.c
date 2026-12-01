@@ -24,12 +24,12 @@ static pte_t *table_alloc(void)
     return (pte_t *)(uintptr_t)pa;
 }
 
-/* Returns the level 3 entry for va, allocating intermediate tables. */
-static pte_t *walk_create(pte_t *root, virt_addr_t va)
+/* Returns the entry for va at the given level, allocating tables above it. */
+static pte_t *walk_create(pte_t *root, virt_addr_t va, unsigned target)
 {
     pte_t *table = root;
 
-    for (unsigned level = 1; level < 3; level++) {
+    for (unsigned level = 1; level < target; level++) {
         pte_t *entry = &table[PT_INDEX(va, level)];
 
         if (!(*entry & PTE_VALID))
@@ -38,7 +38,19 @@ static pte_t *walk_create(pte_t *root, virt_addr_t va)
             panic("mmu: %p already mapped by a level %u block", (void *)va, level);
         table = (pte_t *)(uintptr_t)(*entry & PTE_ADDR_MASK);
     }
-    return &table[PT_INDEX(va, 3)];
+    return &table[PT_INDEX(va, target)];
+}
+
+/* Picks the largest level whose block fits at va/pa with size bytes left. */
+static unsigned map_level(virt_addr_t va, phys_addr_t pa, uint64_t size)
+{
+    for (unsigned level = 1; level < 3; level++) {
+        uint64_t block = PT_BLOCK_SIZE(level);
+
+        if (IS_ALIGNED(va | pa, block) && size >= block)
+            return level;
+    }
+    return 3;
 }
 
 void vm_map(pte_t *root, virt_addr_t va, phys_addr_t pa, uint64_t size, uint64_t prot)
@@ -48,10 +60,18 @@ void vm_map(pte_t *root, virt_addr_t va, phys_addr_t pa, uint64_t size, uint64_t
     if ((va + size) >> VA_BITS)
         panic("mmu: %p is beyond the %u-bit address space", (void *)va, VA_BITS);
 
-    for (uint64_t off = 0; off < size; off += PAGE_SIZE) {
-        pte_t *pte = walk_create(root, va + off);
+    while (size) {
+        unsigned level = map_level(va, pa, size);
+        uint64_t step = PT_BLOCK_SIZE(level);
+        pte_t *pte = walk_create(root, va, level);
 
-        *pte = ((pa + off) & PTE_ADDR_MASK) | prot | PTE_PAGE | PTE_VALID;
+        if (*pte & PTE_VALID)
+            panic("mmu: %p is already mapped", (void *)va);
+        *pte = (pa & PTE_ADDR_MASK) | prot | PTE_VALID |
+               (level == 3 ? PTE_PAGE : PTE_BLOCK);
+        va += step;
+        pa += step;
+        size -= step;
     }
 }
 
