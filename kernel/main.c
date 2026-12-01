@@ -128,6 +128,45 @@ static void selftest_threads(void)
     printk("selftest threads: ok\n");
 }
 
+#define SPIN_TICKS  30
+
+struct spinner {
+    uint64_t end;
+    uint64_t first_tick;
+    uint64_t loops;
+    volatile int done;
+};
+
+static void spin_worker(void *arg)
+{
+    struct spinner *s = arg;
+
+    s->first_tick = timer_ticks();
+    while (timer_ticks() < s->end)
+        s->loops++;
+    s->done = 1;
+}
+
+static void selftest_preempt(void)
+{
+    struct spinner spin[2] = { 0 };
+    uint64_t end = timer_ticks() + SPIN_TICKS;
+
+    for (unsigned i = 0; i < 2; i++) {
+        spin[i].end = end;
+        CHECK(thread_create("spin", spin_worker, &spin[i]));
+    }
+    while (!spin[0].done || !spin[1].done)
+        wait_for_interrupt();
+
+    printk("selftest preempt: started at ticks %lu and %lu, ended at %lu\n",
+           spin[0].first_tick, spin[1].first_tick, end);
+    /* Without preemption the second spinner could not start before the first ends. */
+    CHECK(spin[0].loops && spin[1].loops);
+    CHECK(spin[1].first_tick < end);
+    printk("selftest preempt: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -136,6 +175,8 @@ static void selftest(const char *bootargs)
         selftest_timer();
     if (strstr(bootargs, "selftest=threads"))
         selftest_threads();
+    if (strstr(bootargs, "selftest=preempt"))
+        selftest_preempt();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
