@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include "sysreg.h"
 
@@ -12,6 +13,11 @@ struct cpu {
     volatile int online;
     uintptr_t stack_top;    /* boot stack for secondaries */
 };
+
+/* secondary_entry in boot.S loads the stack from here */
+#define CPU_STACK_TOP_OFFSET    24
+_Static_assert(offsetof(struct cpu, stack_top) == CPU_STACK_TOP_OFFSET,
+               "struct cpu layout must match boot.S");
 
 extern struct cpu cpus[MAX_CPUS];
 extern unsigned nr_cpus;

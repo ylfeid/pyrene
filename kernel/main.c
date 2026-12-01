@@ -11,6 +11,7 @@
 #include "printk.h"
 #include "psci.h"
 #include "sched.h"
+#include "smp.h"
 #include "string.h"
 #include "trap.h"
 #include "vm.h"
@@ -325,6 +326,7 @@ void kernel_main(uintptr_t dtb)
     timer_init(info.timer_irq);
     printk("  timer:           %lu Hz counter, %u Hz tick\n", timer_freq(), HZ);
     local_irq_enable();
+    smp_boot(&info);
 
     selftest(info.bootargs);
     printk("boot complete\n");

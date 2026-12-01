@@ -22,6 +22,7 @@ SRCS     := arch/aarch64/boot.S \
             kernel/irq.c \
             kernel/sched.c \
             kernel/percpu.c \
+            kernel/smp.c \
             lib/fdt.c \
             lib/string.c \
             lib/bitmap.c \
