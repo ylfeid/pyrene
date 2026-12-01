@@ -176,3 +176,9 @@ void mmu_init(const struct dt_info *info)
 
     mmu_enable(kernel_root);
 }
+
+/* Secondary cpus share the boot cpu's tables. */
+void mmu_init_secondary(void)
+{
+    mmu_enable(kernel_root);
+}

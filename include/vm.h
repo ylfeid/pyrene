@@ -12,3 +12,4 @@ pte_t *vm_walk(pte_t *root, virt_addr_t va, unsigned *level);
 
 void mmu_init(const struct dt_info *info);
 pte_t *vm_kernel_root(void);
+void mmu_init_secondary(void);
