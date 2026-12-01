@@ -70,6 +70,11 @@ static __attribute__((noinline)) void selftest_nx(void)
     ((void (*)(void))(uintptr_t)nx_code)();
 }
 
+static __attribute__((noinline)) void selftest_unmapped(void)
+{
+    (void)*(volatile uint64_t *)0x1000;
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -78,6 +83,8 @@ static void selftest(const char *bootargs)
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
         selftest_nx();
+    if (strstr(bootargs, "selftest=unmapped"))
+        selftest_unmapped();
     if (strstr(bootargs, "selftest=pmm"))
         selftest_pmm();
     if (strstr(bootargs, "selftest=brk"))
