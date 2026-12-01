@@ -13,3 +13,4 @@ struct cpu_context {
 _Static_assert(sizeof(struct cpu_context) == 104, "cpu_context must match switch.S");
 
 void cpu_switch_to(struct cpu_context *prev, struct cpu_context *next);
+void thread_trampoline(void);

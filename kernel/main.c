@@ -8,6 +8,7 @@
 #include "pl011.h"
 #include "pmm.h"
 #include "printk.h"
+#include "sched.h"
 #include "string.h"
 #include "trap.h"
 #include "vm.h"
@@ -178,6 +179,7 @@ void kernel_main(uintptr_t dtb)
         panic("no interrupt controller in devicetree");
     if (!info.timer_irq)
         panic("no architected timer in devicetree");
+    sched_init();
     gic_init(info.gic_dist, info.gic_cpu);
     timer_init(info.timer_irq);
     printk("  timer:           %lu Hz counter, %u Hz tick\n", timer_freq(), HZ);

@@ -4,7 +4,7 @@
  *
  * Saves the callee-saved registers, frame pointer, link register and stack
  * pointer into prev and loads them from next. Returning lands wherever next
- * last called cpu_switch_to.
+ * last called cpu_switch_to, or in thread_trampoline for a new thread.
  */
 .section .text
 .global cpu_switch_to
@@ -28,3 +28,13 @@ cpu_switch_to:
     mov     sp, x2
     ret
 
+/*
+ * First code a new thread runs: x19 holds the entry function and x20 its
+ * argument, both placed there by thread_create.
+ */
+.global thread_trampoline
+thread_trampoline:
+    mov     x0, x19
+    mov     x1, x20
+    bl      thread_start
+1:  b       1b

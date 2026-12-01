@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
+#include <stdint.h>
+#include "context.h"
+#include "irqflags.h"
+#include "list.h"
+#include "panic.h"
+#include "pmm.h"
+#include "sched.h"
+#include "string.h"
+
+/* The boot thread becomes the idle thread: it runs only when nothing else can. */
+static struct thread boot_thread = {
+    .state = THREAD_RUNNING,
+    .name = "idle",
+};
+
+static struct thread *current = &boot_thread;
+static struct thread *idle = &boot_thread;
+static struct thread *zombie;
+static LIST_HEAD(runqueue);
+static unsigned next_tid = 1;
+
+void sched_init(void)
+{
+    list_init(&boot_thread.node);
+}
+
+struct thread *current_thread(void)
+{
+    return current;
+}
+
+/* Frees the thread that exited on the way into whoever is running now. */
+static void schedule_tail(void)
+{
+    if (zombie) {
+        pmm_free_pages(zombie->stack, THREAD_STACK_PAGES);
+        pmm_free_page((uintptr_t)zombie);
+        zombie = NULL;
+    }
+}
+
+void schedule(void)
+{
+    uint64_t flags = local_irq_save();
+    struct thread *prev = current, *next;
+
+    if (prev->state == THREAD_RUNNING) {
+        prev->state = THREAD_READY;
+        if (prev != idle)
+            list_add_tail(&prev->node, &runqueue);
+    } else if (prev->state == THREAD_DEAD) {
+        zombie = prev;
+    }
+
+    if (!list_empty(&runqueue)) {
+        next = list_first_entry(&runqueue, struct thread, node);
+        list_del(&next->node);
+    } else {
+        next = idle;
+    }
+
+    next->state = THREAD_RUNNING;
+    if (next != prev) {
+        current = next;
+        cpu_switch_to(&prev->ctx, &next->ctx);
+        schedule_tail();
+    }
+    local_irq_restore(flags);
+}
+
+void thread_yield(void)
+{
+    schedule();
+}
+
+void thread_exit(void)
+{
+    local_irq_disable();
+    if (current == idle)
+        panic("sched: the idle thread cannot exit");
+    current->state = THREAD_DEAD;
+    schedule();
+    panic("sched: dead thread %s was scheduled", current->name);
+}
+
+/* Called by thread_trampoline on a new thread's first run. */
+void thread_start(thread_fn fn, void *arg)
+{
+    schedule_tail();
+    local_irq_enable();
+    fn(arg);
+    thread_exit();
+}
+
+struct thread *thread_create(const char *name, thread_fn fn, void *arg)
+{
+    phys_addr_t page = pmm_alloc_page();
+    phys_addr_t stack;
+    struct thread *t;
+    uint64_t flags;
+
+    if (!page)
+        return NULL;
+    stack = pmm_alloc_pages(THREAD_STACK_PAGES);
+    if (!stack) {
+        pmm_free_page(page);
+        return NULL;
+    }
+
+    t = (struct thread *)(uintptr_t)page;
+    memset(t, 0, sizeof(*t));
+    t->name = name;
+    t->stack = stack;
+    t->ctx.x19 = (uintptr_t)fn;
+    t->ctx.x20 = (uintptr_t)arg;
+    t->ctx.lr = (uintptr_t)thread_trampoline;
+    t->ctx.sp = stack + THREAD_STACK_SIZE;
+
+    flags = local_irq_save();
+    t->tid = next_tid++;
+    t->state = THREAD_READY;
+    list_add_tail(&t->node, &runqueue);
+    local_irq_restore(flags);
+    return t;
+}
