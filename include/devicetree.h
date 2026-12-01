@@ -18,6 +18,9 @@ struct dt_info {
     unsigned ncpus;
     int has_uart;
     uint64_t uart_base;
+    int has_gic;
+    uint64_t gic_dist;
+    uint64_t gic_cpu;
     const char *bootargs;
     const char *stdout_path;
 };

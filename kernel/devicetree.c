@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
 #include <stdint.h>
 #include "devicetree.h"
 #include "fdt.h"
@@ -8,9 +9,12 @@ struct dt_state {
     struct dt_info *info;
     int is_memory;
     int is_uart;
+    int is_gic;
     int is_chosen;
     int have_reg;
     uint64_t reg_base;
+    const uint8_t *reg;
+    uint32_t reg_len;
 };
 
 static int name_is(const char *name, const char *base)
@@ -26,6 +30,9 @@ static int on_node(void *arg, const struct fdt_node *node)
 
     st->is_memory = node->depth == 1 && name_is(node->name, "memory");
     st->is_uart = 0;
+    st->is_gic = 0;
+    st->reg = NULL;
+    st->reg_len = 0;
     st->is_chosen = node->depth == 1 && name_is(node->name, "chosen");
     st->have_reg = 0;
 
@@ -61,17 +68,34 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
                 info->nram++;
             }
         } else if (len >= a * 4) {
+            st->reg = data;
+            st->reg_len = len;
             st->have_reg = 1;
             st->reg_base = fdt_read_cells(data, a);
         }
     } else if (!strcmp(name, "compatible")) {
         if (fdt_compatible(data, len, "arm,pl011"))
             st->is_uart = 1;
+        if (fdt_compatible(data, len, "arm,cortex-a15-gic") ||
+            fdt_compatible(data, len, "arm,gic-400"))
+            st->is_gic = 1;
     }
 
     if (st->is_uart && st->have_reg && !info->has_uart) {
         info->uart_base = st->reg_base;
         info->has_uart = 1;
+    }
+
+    if (st->is_gic && st->reg && !info->has_gic) {
+        unsigned a = node->parent_addr_cells;
+        unsigned sc = node->parent_size_cells;
+        uint32_t stride = (a + sc) * 4;
+
+        if (stride && st->reg_len >= 2 * stride) {
+            info->gic_dist = fdt_read_cells(st->reg, a);
+            info->gic_cpu = fdt_read_cells(st->reg + stride, a);
+            info->has_gic = 1;
+        }
     }
     return 0;
 }

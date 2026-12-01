@@ -119,6 +119,10 @@ void kernel_main(uintptr_t dtb)
 
     printk("  console:         pl011 @ %p\n", (void *)(uintptr_t)info.uart_base);
 
+    if (info.has_gic)
+        printk("  gic:             dist %p, cpu %p\n",
+               (void *)(uintptr_t)info.gic_dist, (void *)(uintptr_t)info.gic_cpu);
+
     if (info.stdout_path)
         printk("  stdout-path:     %s\n", info.stdout_path);
     if (info.bootargs)
