@@ -69,6 +69,7 @@ void pmm_init(const struct dt_info *info)
         range_free(info->ram[i].base, info->ram[i].base + info->ram[i].size);
 
     range_reserve((uintptr_t)_start, (uintptr_t)bitmap + BITMAP_WORDS(npages) * sizeof(uint64_t));
+    range_reserve(info->fdt.base, info->fdt.base + info->fdt.size);
 }
 
 size_t pmm_total_pages(void)
