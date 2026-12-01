@@ -81,6 +81,19 @@ check_backtrace() {
 
 check_backtrace brk selftest_brk kernel_main
 
+boot "selftest=threads"
+check threads "selftest threads: abcabcabcabc" "selftest threads: ok"
+
+boot "selftest=preempt"
+check preempt "selftest preempt: ok"
+
+boot "selftest=sleep"
+check sleep "selftest sleep: woke in order bca" "selftest sleep: ok"
+
+boot "selftest=thread-brk"
+check thread-brk "in thread 1 (brk)" "ec 0x3c brk" "KERNEL PANIC: unhandled exception"
+check_backtrace thread-brk selftest_brk thread_start
+
 if [ "$fail" -eq 0 ]; then
     echo "itest: PASS"
 fi
