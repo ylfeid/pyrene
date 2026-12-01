@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <stdint.h>
+#include "gic.h"
 #include "kernel.h"
 #include "mmu.h"
 #include "panic.h"
@@ -147,6 +148,13 @@ static void map_ram(phys_addr_t start, phys_addr_t end)
     map_identity(kend, end, PROT_NORMAL_RW);
 }
 
+static void map_device(phys_addr_t pa, uint64_t size)
+{
+    phys_addr_t start = ALIGN_DOWN(pa, PAGE_SIZE);
+
+    map_identity(start, ALIGN_UP(pa + size, PAGE_SIZE), PROT_DEVICE);
+}
+
 /*
  * Identity map ram and the console, then turn on translation and caches.
  * Kernel text is read-only and executable, rodata is read-only, and
@@ -160,8 +168,11 @@ void mmu_init(const struct dt_info *info)
         map_ram(ALIGN_DOWN(info->ram[i].base, PAGE_SIZE),
                 ALIGN_UP(info->ram[i].base + info->ram[i].size, PAGE_SIZE));
     if (info->has_uart)
-        vm_map(kernel_root, ALIGN_DOWN(info->uart_base, PAGE_SIZE),
-               ALIGN_DOWN(info->uart_base, PAGE_SIZE), PAGE_SIZE, PROT_DEVICE);
+        map_device(info->uart_base, PAGE_SIZE);
+    if (info->has_gic) {
+        map_device(info->gic_dist, GIC_DIST_SIZE);
+        map_device(info->gic_cpu, GIC_CPU_SIZE);
+    }
 
     mmu_enable(kernel_root);
 }
