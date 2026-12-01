@@ -202,6 +202,18 @@ static void selftest_sleep(void)
     printk("selftest sleep: ok\n");
 }
 
+static void brk_worker(void *arg)
+{
+    (void)arg;
+    selftest_brk();
+}
+
+static void selftest_thread_brk(void)
+{
+    CHECK(thread_create("brk", brk_worker, NULL));
+    thread_yield();
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -214,6 +226,8 @@ static void selftest(const char *bootargs)
         selftest_preempt();
     if (strstr(bootargs, "selftest=sleep"))
         selftest_sleep();
+    if (strstr(bootargs, "selftest=thread-brk"))
+        selftest_thread_brk();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
