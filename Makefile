@@ -13,6 +13,7 @@ SRCS     := arch/aarch64/boot.S \
 			arch/aarch64/vectors.S \
 			arch/aarch64/trap.c \
 			arch/aarch64/mmu.c \
+			arch/aarch64/switch.S \
             kernel/main.c \
             kernel/printk.c \
 			kernel/panic.c \
