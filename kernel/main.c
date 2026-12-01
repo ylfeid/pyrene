@@ -5,6 +5,7 @@
 #include "irqflags.h"
 #include "kernel.h"
 #include "panic.h"
+#include "percpu.h"
 #include "pl011.h"
 #include "pmm.h"
 #include "printk.h"
@@ -252,6 +253,7 @@ void kernel_main(uintptr_t dtb)
     struct dt_info info;
     size_t free_before_mmu;
 
+    percpu_init_boot(read_sysreg(mpidr_el1) & MPIDR_AFF_MASK);
     pl011_init(EARLY_UART);
     exceptions_init();
 
