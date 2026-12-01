@@ -28,6 +28,18 @@ check() {
 boot ""
 check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)"
 
+boot "selftest=pmm"
+check pmm "bootargs: *selftest=pmm" "selftest pmm: ok"
+if grep -q "KERNEL PANIC" "$out"; then
+    echo "FAIL (pmm): kernel panicked"
+    fail=1
+fi
+free=$(sed -n 's/.*memory: *\([0-9]*\) KiB free of \([0-9]*\) KiB.*/\1 \2/p' "$out")
+if [ -z "$free" ] || [ "${free% *}" -ge "${free#* }" ]; then
+    echo "FAIL (pmm): kernel image not reserved ($free)"
+    fail=1
+fi
+
 boot "selftest=brk"
 check brk "bootargs: *selftest=brk" "exception: sync (el1h)" "ec 0x3c brk, iss 0x0000042" \
     "x30: " "backtrace:" "KERNEL PANIC: unhandled exception"
