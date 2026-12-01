@@ -33,7 +33,11 @@ check() {
 
 boot ""
 check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)" \
-    "mmu: *on" "gic: *dist 0x0000000008000000" "timer: *virtual, irq 27" "100 Hz tick"
+    "mmu: *on" "gic: *dist 0x0000000008000000" "timer: *virtual, irq 27" "100 Hz tick" \
+    "psci: *hvc, version" "smp: *4 cpus online" "boot complete"
+
+boot "selftest=ipi"
+check ipi "cpu 1 answered" "cpu 2 answered" "cpu 3 answered" "selftest ipi: ok"
 
 boot "selftest=timer"
 check timer "selftest timer: ok"
@@ -97,7 +101,7 @@ boot "selftest=sleep"
 check sleep "selftest sleep: woke in order bca" "selftest sleep: ok"
 
 boot "selftest=thread-brk"
-check thread-brk "in thread 1 (brk)" "ec 0x3c brk" "KERNEL PANIC: unhandled exception"
+check thread-brk "on cpu 0 in thread 1 (brk)" "ec 0x3c brk" "KERNEL PANIC: unhandled exception"
 check_backtrace thread-brk selftest_brk thread_start
 
 if [ "$fail" -eq 0 ]; then
