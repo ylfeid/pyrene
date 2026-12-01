@@ -26,7 +26,20 @@ check() {
 }
 
 boot ""
-check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)"
+check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)" \
+    "mmu: *on"
+
+boot "selftest=wx"
+check wx "exception: sync (el1h)" "ec 0x25 data abort" \
+    "fault: permission fault, level 3, write" "KERNEL PANIC: unhandled exception"
+
+boot "selftest=nx"
+check nx "exception: sync (el1h)" "ec 0x21 instruction abort" \
+    "fault: permission fault, level 3, fetch" "KERNEL PANIC: unhandled exception"
+
+boot "selftest=unmapped"
+check unmapped "ec 0x25 data abort" "far: 0x0000000000001000" \
+    "fault: translation fault, level 2, read"
 
 boot "selftest=pmm"
 check pmm "bootargs: *selftest=pmm" "selftest pmm: ok"
