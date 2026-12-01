@@ -3,4 +3,4 @@
 #include <stdarg.h>
 
 void printk(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-void vprintk(const char *fmt, va_list ap) __attribute__((format(printf, 1, 0)));
+void vprintk(const char *fmt, va_list ap) __attribute__((format(printf, 1, 0)));void printk_enable_locking(void);

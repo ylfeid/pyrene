@@ -2,8 +2,10 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "percpu.h"
 #include "pl011.h"
 #include "printk.h"
+#include "spinlock.h"
 
 static void out_char(char c)
 {
@@ -45,7 +47,7 @@ static void out_num(uint64_t val, unsigned base, bool upper, bool neg,
         out_char(buf[i]);
 }
 
-void vprintk(const char *fmt, va_list ap)
+static void vprintk_unlocked(const char *fmt, va_list ap)
 {
     for (; *fmt; fmt++) {
         if (*fmt != '%') {
@@ -112,6 +114,45 @@ void vprintk(const char *fmt, va_list ap)
             break;
         }
     }
+}
+
+static spinlock_t printk_lock = SPINLOCK_INIT;
+static volatile int lock_owner = -1;
+static int locking;
+
+/* Called once the mmu is on and exclusive accesses work. */
+void printk_enable_locking(void)
+{
+    locking = 1;
+}
+
+/*
+ * Serialise output between cpus. A cpu that faults while printing re-enters
+ * without taking the lock again, so its exception report still comes out.
+ */
+void vprintk(const char *fmt, va_list ap)
+{
+    uint64_t flags;
+    int me;
+
+    if (!locking) {
+        vprintk_unlocked(fmt, ap);
+        return;
+    }
+
+    flags = local_irq_save();
+    me = (int)cpu_id();
+    if (lock_owner == me) {
+        vprintk_unlocked(fmt, ap);
+        local_irq_restore(flags);
+        return;
+    }
+    spin_lock(&printk_lock);
+    lock_owner = me;
+    vprintk_unlocked(fmt, ap);
+    lock_owner = -1;
+    spin_unlock(&printk_lock);
+    local_irq_restore(flags);
 }
 
 void printk(const char *fmt, ...)

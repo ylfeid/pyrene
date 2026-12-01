@@ -312,6 +312,7 @@ void kernel_main(uintptr_t dtb)
            pmm_nr_free() * (PAGE_SIZE >> 10), pmm_nr_total() * (PAGE_SIZE >> 10));
 
     mmu_init(&info);
+    printk_enable_locking();
     printk("  mmu:             on, %lu KiB of page tables\n",
            (free_before_mmu - pmm_nr_free()) * (PAGE_SIZE >> 10));
 
