@@ -8,6 +8,7 @@
 #include "pl011.h"
 #include "pmm.h"
 #include "printk.h"
+#include "psci.h"
 #include "sched.h"
 #include "string.h"
 #include "trap.h"
@@ -274,6 +275,13 @@ void kernel_main(uintptr_t dtb)
 
     if (info.timer_irq)
         printk("  timer:           virtual, irq %u\n", info.timer_irq);
+
+    if (!psci_init(info.psci)) {
+        uint32_t v = psci_version();
+
+        printk("  psci:            %s, version %u.%u\n",
+               info.psci == PSCI_HVC ? "hvc" : "smc", v >> 16, v & 0xffff);
+    }
 
     if (info.stdout_path)
         printk("  stdout-path:     %s\n", info.stdout_path);
