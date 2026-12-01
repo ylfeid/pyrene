@@ -5,6 +5,7 @@
 #include "irqflags.h"
 #include "list.h"
 #include "panic.h"
+#include "percpu.h"
 #include "pmm.h"
 #include "sched.h"
 #include "string.h"
@@ -188,9 +189,12 @@ void sched_tick(void)
     }
 }
 
-/* Last thing on the irq path before returning to the interrupted code. */
+/*
+ * Last thing on the irq path before returning to the interrupted code.
+ * Threads only run on the boot cpu until the scheduler learns about smp.
+ */
 void sched_irq_exit(void)
 {
-    if (need_resched)
+    if (need_resched && cpu_id() == 0)
         schedule();
 }
