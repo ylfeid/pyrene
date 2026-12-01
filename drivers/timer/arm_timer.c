@@ -13,13 +13,19 @@ static uint64_t freq;
 static uint64_t interval;
 static volatile uint64_t ticks;
 static uint64_t boot_count;
+static uint64_t deadline;
 
 static void timer_irq(unsigned intid, void *arg)
 {
     (void)intid;
     (void)arg;
 
-    write_sysreg(cntv_tval_el0, interval);
+    /*
+     * Step the absolute deadline instead of reloading a relative one, so
+     * interrupt latency does not accumulate into the tick period.
+     */
+    deadline += interval;
+    write_sysreg(cntv_cval_el0, deadline);
     ticks++;
 }
 
@@ -33,8 +39,9 @@ void timer_init(unsigned intid)
     interval = freq / HZ;
     boot_count = read_sysreg(cntvct_el0);
 
+    deadline = boot_count + interval;
     irq_register(intid, timer_irq, NULL);
-    write_sysreg(cntv_tval_el0, interval);
+    write_sysreg(cntv_cval_el0, deadline);
     write_sysreg(cntv_ctl_el0, CNT_CTL_ENABLE);
 }
 
