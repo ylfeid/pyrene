@@ -15,7 +15,7 @@
 #include "vm.h"
 
 #define SECONDARY_STACK_PAGES   4
-#define ONLINE_TIMEOUT_TICKS    (HZ / 2)
+#define ONLINE_TIMEOUT_NS       500000000UL
 
 /* First C code on a secondary cpu, still with the mmu off. */
 void secondary_main(void)
@@ -59,13 +59,14 @@ static int boot_cpu(unsigned idx, uint64_t mpidr)
         return -1;
     }
 
-    deadline = timer_ticks() + ONLINE_TIMEOUT_TICKS;
+    /* Poll the counter, not the tick, so this works with interrupts masked. */
+    deadline = timer_uptime_ns() + ONLINE_TIMEOUT_NS;
     while (!__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE)) {
-        if (timer_ticks() > deadline) {
+        if (timer_uptime_ns() > deadline) {
             printk("smp: cpu %u (mpidr %lx) did not come online\n", idx, mpidr);
             return -1;
         }
-        wait_for_interrupt();
+        __asm__ volatile("wfe");
     }
     return 0;
 }
