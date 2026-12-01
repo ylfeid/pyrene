@@ -23,7 +23,8 @@ SRCS     := arch/aarch64/boot.S \
             lib/bitmap.c \
             mm/pmm.c \
             drivers/irqchip/gic.c \
-            drivers/serial/pl011.c
+            drivers/serial/pl011.c \
+            drivers/timer/arm_timer.c
 
 OBJS     := $(addprefix build/,$(addsuffix .o,$(basename $(SRCS))))
 LDSCRIPT := arch/aarch64/linker.ld
