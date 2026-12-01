@@ -21,6 +21,7 @@ SRCS     := arch/aarch64/boot.S \
             lib/string.c \
             lib/bitmap.c \
             mm/pmm.c \
+            drivers/irqchip/gic.c \
             drivers/serial/pl011.c
 
 OBJS     := $(addprefix build/,$(addsuffix .o,$(basename $(SRCS))))
