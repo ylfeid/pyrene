@@ -10,5 +10,5 @@
 typedef uint64_t phys_addr_t;
 
 void pmm_init(const struct dt_info *info);
-size_t pmm_total_pages(void);
-size_t pmm_free_pages(void);
+size_t pmm_nr_total(void);
+size_t pmm_nr_free(void);

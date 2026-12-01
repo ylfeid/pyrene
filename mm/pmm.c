@@ -74,12 +74,12 @@ void pmm_init(const struct dt_info *info)
         range_reserve(info->reserved[i].base, info->reserved[i].base + info->reserved[i].size);
 }
 
-size_t pmm_total_pages(void)
+size_t pmm_nr_total(void)
 {
     return npages;
 }
 
-size_t pmm_free_pages(void)
+size_t pmm_nr_free(void)
 {
     return nfree;
 }

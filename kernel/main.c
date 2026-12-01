@@ -76,7 +76,7 @@ void kernel_main(uintptr_t dtb)
 
     pmm_init(&info);
     printk("  memory:          %lu KiB free of %lu KiB\n",
-           pmm_free_pages() * (PAGE_SIZE >> 10), pmm_total_pages() * (PAGE_SIZE >> 10));
+           pmm_nr_free() * (PAGE_SIZE >> 10), pmm_nr_total() * (PAGE_SIZE >> 10));
 
     selftest(info.bootargs);
     halt();
