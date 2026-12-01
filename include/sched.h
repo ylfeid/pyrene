@@ -23,7 +23,8 @@ struct thread {
     unsigned tid;
     const char *name;
     uintptr_t stack;
-    unsigned slice;         /* ticks left before preemption */        /* lowest address of the stack, 0 for the boot thread */
+    unsigned slice;         /* ticks left before preemption */
+    uint64_t wake_tick;     /* while sleeping */        /* lowest address of the stack, 0 for the boot thread */
 };
 
 typedef void (*thread_fn)(void *arg);
@@ -33,6 +34,7 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg);
 struct thread *current_thread(void);
 void thread_yield(void);
 void thread_exit(void) __attribute__((noreturn));
+void thread_sleep(uint64_t ticks);
 void schedule(void);
 void thread_start(thread_fn fn, void *arg);
 void sched_tick(void);

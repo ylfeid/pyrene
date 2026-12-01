@@ -8,6 +8,7 @@
 #include "pmm.h"
 #include "sched.h"
 #include "string.h"
+#include "timer.h"
 
 /* The boot thread becomes the idle thread: it runs only when nothing else can. */
 static struct thread boot_thread = {
@@ -19,6 +20,7 @@ static struct thread *current = &boot_thread;
 static struct thread *idle = &boot_thread;
 static struct thread *zombie;
 static LIST_HEAD(runqueue);
+static LIST_HEAD(sleepers);
 static unsigned next_tid = 1;
 static int need_resched;
 
@@ -129,9 +131,42 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg)
     return t;
 }
 
+/* Blocks the calling thread for at least the given number of timer ticks. */
+void thread_sleep(uint64_t ticks)
+{
+    uint64_t flags;
+
+    if (current == idle)
+        panic("sched: the idle thread cannot sleep");
+
+    flags = local_irq_save();
+    current->wake_tick = timer_ticks() + ticks;
+    current->state = THREAD_BLOCKED;
+    list_add_tail(&current->node, &sleepers);
+    schedule();
+    local_irq_restore(flags);
+}
+
+static void wake_sleepers(void)
+{
+    struct list_head *pos, *n;
+    uint64_t now = timer_ticks();
+
+    list_for_each_safe(pos, n, &sleepers) {
+        struct thread *t = list_entry(pos, struct thread, node);
+
+        if (t->wake_tick <= now) {
+            list_del(&t->node);
+            t->state = THREAD_READY;
+            list_add_tail(&t->node, &runqueue);
+        }
+    }
+}
+
 /* Timer interrupt: charge the running thread and ask for a switch when due. */
 void sched_tick(void)
 {
+    wake_sleepers();
     if (current == idle) {
         if (!list_empty(&runqueue))
             need_resched = 1;
