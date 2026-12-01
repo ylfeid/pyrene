@@ -9,6 +9,9 @@
 #include "sysreg.h"
 #include "vm.h"
 
+extern char __text_start[], __text_end[], __rodata_start[], __rodata_end[];
+extern char __data_start[], __kernel_end[];
+
 static pte_t *kernel_root;
 
 static pte_t *table_alloc(void)
@@ -101,17 +104,40 @@ static void mmu_enable(pte_t *root)
     __asm__ volatile("isb" ::: "memory");
 }
 
-/* Identity map ram and the console, then turn on translation and caches. */
+static void map_identity(phys_addr_t start, phys_addr_t end, uint64_t prot)
+{
+    if (start < end)
+        vm_map(kernel_root, start, start, end - start, prot);
+}
+
+static void map_ram(phys_addr_t start, phys_addr_t end)
+{
+    phys_addr_t kstart = (uintptr_t)__text_start;
+    phys_addr_t kend = (uintptr_t)__kernel_end;
+
+    if (end <= kstart || start >= kend) {
+        map_identity(start, end, PROT_NORMAL_RW);
+        return;
+    }
+    map_identity(start, kstart, PROT_NORMAL_RW);
+    map_identity((uintptr_t)__text_start, (uintptr_t)__text_end, PROT_NORMAL_RX);
+    map_identity((uintptr_t)__rodata_start, (uintptr_t)__rodata_end, PROT_NORMAL_RO);
+    map_identity((uintptr_t)__data_start, kend, PROT_NORMAL_RW);
+    map_identity(kend, end, PROT_NORMAL_RW);
+}
+
+/*
+ * Identity map ram and the console, then turn on translation and caches.
+ * Kernel text is read-only and executable, rodata is read-only, and
+ * everything else is writable but never executable.
+ */
 void mmu_init(const struct dt_info *info)
 {
     kernel_root = table_alloc();
 
-    for (unsigned i = 0; i < info->nram; i++) {
-        phys_addr_t start = ALIGN_DOWN(info->ram[i].base, PAGE_SIZE);
-        phys_addr_t end = ALIGN_UP(info->ram[i].base + info->ram[i].size, PAGE_SIZE);
-
-        vm_map(kernel_root, start, start, end - start, PROT_NORMAL_RWX);
-    }
+    for (unsigned i = 0; i < info->nram; i++)
+        map_ram(ALIGN_DOWN(info->ram[i].base, PAGE_SIZE),
+                ALIGN_UP(info->ram[i].base + info->ram[i].size, PAGE_SIZE));
     if (info->has_uart)
         vm_map(kernel_root, ALIGN_DOWN(info->uart_base, PAGE_SIZE),
                ALIGN_DOWN(info->uart_base, PAGE_SIZE), PAGE_SIZE, PROT_DEVICE);
