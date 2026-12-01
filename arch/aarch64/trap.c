@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esr.h"
+#include "irq.h"
 #include "panic.h"
 #include "printk.h"
 #include "sysreg.h"
@@ -125,6 +126,12 @@ void trap_handler(struct trap_frame *tf, unsigned type)
     uint64_t far = read_sysreg(far_el1);
     unsigned ec = ESR_EC(esr);
     unsigned kind = type & 3;
+
+    /* irq taken from el1 with sp_el1, or from 64-bit el0 */
+    if (type == 5 || type == 9) {
+        irq_handle();
+        return;
+    }
 
     printk("\nexception: %s\n", vector_names[type & 15]);
     if (kind == 0 || kind == 3) {
