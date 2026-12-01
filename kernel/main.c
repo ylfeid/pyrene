@@ -63,12 +63,21 @@ static __attribute__((noinline)) void selftest_wx(void)
     *(volatile uint32_t *)(uintptr_t)selftest_brk = 0xd503201f;  /* nop */
 }
 
+static uint32_t nx_code[] = { 0xd65f03c0 };                     /* ret */
+
+static __attribute__((noinline)) void selftest_nx(void)
+{
+    ((void (*)(void))(uintptr_t)nx_code)();
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
         return;
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
+    if (strstr(bootargs, "selftest=nx"))
+        selftest_nx();
     if (strstr(bootargs, "selftest=pmm"))
         selftest_pmm();
     if (strstr(bootargs, "selftest=brk"))
