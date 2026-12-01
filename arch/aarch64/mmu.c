@@ -99,7 +99,8 @@ static void mmu_enable(pte_t *root)
 
     sctlr = read_sysreg(sctlr_el1);
     sctlr |= SCTLR_M | SCTLR_C | SCTLR_I | SCTLR_SA;
-    sctlr &= ~(SCTLR_A | SCTLR_WXN);
+    sctlr |= SCTLR_WXN;
+    sctlr &= ~SCTLR_A;
     write_sysreg(sctlr_el1, sctlr);
     __asm__ volatile("isb" ::: "memory");
 }
