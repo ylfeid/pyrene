@@ -78,10 +78,28 @@ static __attribute__((noinline)) void selftest_unmapped(void)
     (void)*(volatile uint64_t *)0x1000;
 }
 
+static void selftest_timer(void)
+{
+    uint64_t start = timer_ticks();
+    uint64_t t0 = timer_uptime_ns();
+    uint64_t ms;
+
+    CHECK(!irqs_disabled());
+    while (timer_ticks() - start < 10)
+        wait_for_interrupt();
+
+    ms = (timer_uptime_ns() - t0) / 1000000;
+    printk("selftest timer: 10 ticks in %lu ms\n", ms);
+    CHECK(ms >= 90 && ms < 1000);
+    printk("selftest timer: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
         return;
+    if (strstr(bootargs, "selftest=timer"))
+        selftest_timer();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
