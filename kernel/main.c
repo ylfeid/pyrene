@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <stdint.h>
 #include "devicetree.h"
+#include "kernel.h"
 #include "panic.h"
 #include "pl011.h"
 #include "pmm.h"
@@ -23,9 +24,46 @@ static __attribute__((noinline)) void selftest_brk(void)
     __asm__ volatile("brk #0x42");
 }
 
+#define CHECK(cond) do {                                            \
+    if (!(cond))                                                    \
+        panic("selftest: %s:%d: %s", __FILE__, __LINE__, #cond);    \
+} while (0)
+
+static void selftest_pmm(void)
+{
+    size_t before = pmm_nr_free();
+    phys_addr_t one, run, again;
+
+    one = pmm_alloc_page();
+    CHECK(one && IS_ALIGNED(one, PAGE_SIZE));
+    CHECK(pmm_nr_free() == before - 1);
+    memset((void *)(uintptr_t)one, 0xa5, PAGE_SIZE);
+
+    run = pmm_alloc_pages(16);
+    CHECK(run && IS_ALIGNED(run, PAGE_SIZE));
+    CHECK(run + 16 * PAGE_SIZE <= one || run >= one + PAGE_SIZE);
+    CHECK(pmm_nr_free() == before - 17);
+
+    CHECK(!pmm_alloc_pages(0));
+    CHECK(!pmm_alloc_pages(pmm_nr_total() + 1));
+
+    pmm_free_page(one);
+    again = pmm_alloc_page();
+    CHECK(again == one);
+
+    pmm_free_page(again);
+    pmm_free_pages(run, 16);
+    CHECK(pmm_nr_free() == before);
+    printk("selftest pmm: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
-    if (bootargs && strstr(bootargs, "selftest=brk"))
+    if (!bootargs)
+        return;
+    if (strstr(bootargs, "selftest=pmm"))
+        selftest_pmm();
+    if (strstr(bootargs, "selftest=brk"))
         selftest_brk();
 }
 
