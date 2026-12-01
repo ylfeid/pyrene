@@ -4,8 +4,12 @@
 #include "mmu.h"
 #include "panic.h"
 #include "pmm.h"
+#include "printk.h"
 #include "string.h"
+#include "sysreg.h"
 #include "vm.h"
+
+static pte_t *kernel_root;
 
 static pte_t *table_alloc(void)
 {
@@ -66,4 +70,51 @@ pte_t *vm_walk(pte_t *root, virt_addr_t va, unsigned *level)
         table = (pte_t *)(uintptr_t)(*entry & PTE_ADDR_MASK);
     }
     return NULL;
+}
+
+pte_t *vm_kernel_root(void)
+{
+    return kernel_root;
+}
+
+static uint64_t tcr_value(void)
+{
+    uint64_t parange = read_sysreg(id_aa64mmfr0_el1) & 0xf;
+
+    return TCR_T0SZ(VA_BITS) | TCR_IRGN0_WBWA | TCR_ORGN0_WBWA | TCR_SH0_INNER |
+           TCR_TG0_4K | TCR_EPD1 | (parange << TCR_IPS_SHIFT);
+}
+
+static void mmu_enable(pte_t *root)
+{
+    uint64_t sctlr;
+
+    write_sysreg(mair_el1, MAIR_VALUE);
+    write_sysreg(tcr_el1, tcr_value());
+    write_sysreg(ttbr0_el1, (uintptr_t)root);
+    __asm__ volatile("dsb ish\n\ttlbi vmalle1\n\tdsb ish\n\tisb" ::: "memory");
+
+    sctlr = read_sysreg(sctlr_el1);
+    sctlr |= SCTLR_M | SCTLR_C | SCTLR_I | SCTLR_SA;
+    sctlr &= ~(SCTLR_A | SCTLR_WXN);
+    write_sysreg(sctlr_el1, sctlr);
+    __asm__ volatile("isb" ::: "memory");
+}
+
+/* Identity map ram and the console, then turn on translation and caches. */
+void mmu_init(const struct dt_info *info)
+{
+    kernel_root = table_alloc();
+
+    for (unsigned i = 0; i < info->nram; i++) {
+        phys_addr_t start = ALIGN_DOWN(info->ram[i].base, PAGE_SIZE);
+        phys_addr_t end = ALIGN_UP(info->ram[i].base + info->ram[i].size, PAGE_SIZE);
+
+        vm_map(kernel_root, start, start, end - start, PROT_NORMAL_RWX);
+    }
+    if (info->has_uart)
+        vm_map(kernel_root, ALIGN_DOWN(info->uart_base, PAGE_SIZE),
+               ALIGN_DOWN(info->uart_base, PAGE_SIZE), PAGE_SIZE, PROT_DEVICE);
+
+    mmu_enable(kernel_root);
 }

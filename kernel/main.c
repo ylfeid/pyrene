@@ -8,6 +8,7 @@
 #include "printk.h"
 #include "string.h"
 #include "trap.h"
+#include "vm.h"
 #include "sysreg.h"
 
 #define EARLY_UART  0x09000000UL
@@ -76,6 +77,7 @@ static void halt(void)
 void kernel_main(uintptr_t dtb)
 {
     struct dt_info info;
+    size_t free_before_mmu;
 
     pl011_init(EARLY_UART);
     exceptions_init();
@@ -113,8 +115,13 @@ void kernel_main(uintptr_t dtb)
                (void *)(uintptr_t)(info.reserved[i].base + info.reserved[i].size));
 
     pmm_init(&info);
+    free_before_mmu = pmm_nr_free();
     printk("  memory:          %lu KiB free of %lu KiB\n",
            pmm_nr_free() * (PAGE_SIZE >> 10), pmm_nr_total() * (PAGE_SIZE >> 10));
+
+    mmu_init(&info);
+    printk("  mmu:             on, %lu KiB of page tables\n",
+           (free_before_mmu - pmm_nr_free()) * (PAGE_SIZE >> 10));
 
     selftest(info.bootargs);
     halt();
