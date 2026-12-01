@@ -12,6 +12,8 @@ struct cpu {
     uint64_t mpidr;
     volatile int online;
     uintptr_t stack_top;    /* boot stack for secondaries */
+    uint8_t gic_mask;       /* this cpu's bit in gic sgi target lists */
+    volatile unsigned long ipi_count;
 };
 
 /* secondary_entry in boot.S loads the stack from here */

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
 #include <stdint.h>
 #include "cache.h"
 #include "gic.h"
+#include "irq.h"
 #include "irqflags.h"
 #include "percpu.h"
 #include "pmm.h"
@@ -22,9 +24,9 @@ void secondary_main(void)
 
     mmu_init_secondary();
     exceptions_init();
-    gic_cpu_init();
 
     cpu = this_cpu();
+    cpu->gic_mask = gic_cpu_init();
     __atomic_store_n(&cpu->online, 1, __ATOMIC_RELEASE);
     __asm__ volatile("sev");
 
@@ -68,9 +70,24 @@ static int boot_cpu(unsigned idx, uint64_t mpidr)
     return 0;
 }
 
+static void ipi_ping(unsigned intid, void *arg)
+{
+    (void)intid;
+    (void)arg;
+    __atomic_fetch_add(&this_cpu()->ipi_count, 1, __ATOMIC_RELAXED);
+}
+
+void smp_send_ipi(unsigned cpu, unsigned ipi)
+{
+    gic_send_sgi(ipi, cpus[cpu].gic_mask);
+}
+
 void smp_boot(const struct dt_info *info)
 {
     uint64_t self = this_cpu()->mpidr;
+
+    this_cpu()->gic_mask = gic_cpu_mask();
+    irq_register(IPI_PING, ipi_ping, NULL);
 
     for (unsigned i = 0; i < info->ncpus && i < DT_MAX_CPUS && nr_cpus < MAX_CPUS; i++) {
         if (info->cpu_mpidr[i] == self)
