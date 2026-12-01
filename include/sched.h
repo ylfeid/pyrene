@@ -38,4 +38,5 @@ void thread_sleep(uint64_t ticks);
 void schedule(void);
 void thread_start(thread_fn fn, void *arg);
 void sched_tick(void);
+void thread_stack_bounds(const struct thread *t, uintptr_t *lo, uintptr_t *hi);
 void sched_irq_exit(void);

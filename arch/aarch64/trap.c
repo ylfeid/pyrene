@@ -10,7 +10,6 @@
 #include "trap.h"
 
 extern char vectors[];
-extern char __stack_bottom[], __stack_top[];
 
 static const char *const vector_names[16] = {
     "sync (el1t)",  "irq (el1t)",  "fiq (el1t)",  "serror (el1t)",
@@ -95,8 +94,10 @@ static void dump_regs(const struct trap_frame *tf)
 
 static int frame_valid(uint64_t fp)
 {
-    return fp && !(fp & 7) &&
-           fp >= (uint64_t)__stack_bottom && fp + 16 <= (uint64_t)__stack_top;
+    uintptr_t lo, hi;
+
+    thread_stack_bounds(current_thread(), &lo, &hi);
+    return fp && !(fp & 7) && fp >= lo && fp + 16 <= hi;
 }
 
 static void backtrace(uint64_t pc, uint64_t fp)
@@ -135,7 +136,8 @@ void trap_handler(struct trap_frame *tf, unsigned type)
         return;
     }
 
-    printk("\nexception: %s\n", vector_names[type & 15]);
+    printk("\nexception: %s in thread %u (%s)\n", vector_names[type & 15],
+           current_thread()->tid, current_thread()->name);
     if (kind == 0 || kind == 3) {
         printk("  esr: 0x%08lx  ec 0x%02x %s, iss 0x%07lx\n",
                esr, ec, ec_names[ec] ? ec_names[ec] : "reserved", ESR_ISS(esr));

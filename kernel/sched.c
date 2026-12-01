@@ -29,6 +29,19 @@ void sched_init(void)
     list_init(&boot_thread.node);
 }
 
+extern char __stack_bottom[], __stack_top[];
+
+void thread_stack_bounds(const struct thread *t, uintptr_t *lo, uintptr_t *hi)
+{
+    if (t->stack) {
+        *lo = t->stack;
+        *hi = t->stack + THREAD_STACK_SIZE;
+    } else {
+        *lo = (uintptr_t)__stack_bottom;
+        *hi = (uintptr_t)__stack_top;
+    }
+}
+
 struct thread *current_thread(void)
 {
     return current;
