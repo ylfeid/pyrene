@@ -21,7 +21,7 @@ Early bring-up. Boots on QEMU `virt` (aarch64), reads its hardware layout from t
 - [x] Virtual memory (MMU)
 - [ ] riscv64 port
 - [x] Interrupts and timer
-- [ ] Threads and scheduler
+- [x] Threads and scheduler
 - [ ] SMP
 - [ ] Userspace
 - [ ] virtio and networking
