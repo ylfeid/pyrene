@@ -27,6 +27,17 @@ void gic_init(uintptr_t dist, uintptr_t cpu)
         mmio_write32(gicd + GICD_ITARGETSR(i), 0x01010101U);
     mmio_write32(gicd + GICD_CTLR, 1);
 
+    gic_cpu_init();
+}
+
+/* Per-cpu setup: the cpu interface and the banked sgi/ppi registers. */
+void gic_cpu_init(void)
+{
+    mmio_write32(gicd + GICD_ICENABLER(0), ~0U);
+    mmio_write32(gicd + GICD_ICPENDR(0), ~0U);
+    for (unsigned i = 0; i < 8; i++)
+        mmio_write32(gicd + GICD_IPRIORITYR(i), GIC_PRIO_DEFAULT * 0x01010101U);
+
     mmio_write32(gicc + GICC_PMR, 0xf0);
     mmio_write32(gicc + GICC_BPR, 0);
     mmio_write32(gicc + GICC_CTLR, 1);

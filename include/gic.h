@@ -27,6 +27,7 @@
 #define GIC_PRIO_DEFAULT    0xa0
 
 void gic_init(uintptr_t dist, uintptr_t cpu);
+void gic_cpu_init(void);
 unsigned gic_nr_irqs(void);
 void gic_enable(unsigned intid);
 void gic_disable(unsigned intid);
