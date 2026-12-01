@@ -20,6 +20,7 @@ static struct thread *idle = &boot_thread;
 static struct thread *zombie;
 static LIST_HEAD(runqueue);
 static unsigned next_tid = 1;
+static int need_resched;
 
 void sched_init(void)
 {
@@ -62,6 +63,8 @@ void schedule(void)
     }
 
     next->state = THREAD_RUNNING;
+    next->slice = SCHED_SLICE_TICKS;
+    need_resched = 0;
     if (next != prev) {
         current = next;
         cpu_switch_to(&prev->ctx, &next->ctx);
@@ -124,4 +127,22 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg)
     list_add_tail(&t->node, &runqueue);
     local_irq_restore(flags);
     return t;
+}
+
+/* Timer interrupt: charge the running thread and ask for a switch when due. */
+void sched_tick(void)
+{
+    if (current == idle) {
+        if (!list_empty(&runqueue))
+            need_resched = 1;
+    } else if (current->slice && !--current->slice) {
+        need_resched = 1;
+    }
+}
+
+/* Last thing on the irq path before returning to the interrupted code. */
+void sched_irq_exit(void)
+{
+    if (need_resched)
+        schedule();
 }

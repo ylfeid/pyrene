@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "irq.h"
 #include "panic.h"
+#include "sched.h"
 #include "sysreg.h"
 #include "timer.h"
 
@@ -27,6 +28,7 @@ static void timer_irq(unsigned intid, void *arg)
     deadline += interval;
     write_sysreg(cntv_cval_el0, deadline);
     ticks++;
+    sched_tick();
 }
 
 /* Starts the el1 virtual timer as a periodic HZ tick on the given ppi. */

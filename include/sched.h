@@ -7,6 +7,7 @@
 
 #define THREAD_STACK_PAGES  4
 #define THREAD_STACK_SIZE   (THREAD_STACK_PAGES * PAGE_SIZE)
+#define SCHED_SLICE_TICKS   5
 
 enum thread_state {
     THREAD_RUNNING,
@@ -21,7 +22,8 @@ struct thread {
     enum thread_state state;
     unsigned tid;
     const char *name;
-    uintptr_t stack;        /* lowest address of the stack, 0 for the boot thread */
+    uintptr_t stack;
+    unsigned slice;         /* ticks left before preemption */        /* lowest address of the stack, 0 for the boot thread */
 };
 
 typedef void (*thread_fn)(void *arg);
@@ -33,3 +35,5 @@ void thread_yield(void);
 void thread_exit(void) __attribute__((noreturn));
 void schedule(void);
 void thread_start(thread_fn fn, void *arg);
+void sched_tick(void);
+void sched_irq_exit(void);

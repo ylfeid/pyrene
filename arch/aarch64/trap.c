@@ -5,6 +5,7 @@
 #include "irq.h"
 #include "panic.h"
 #include "printk.h"
+#include "sched.h"
 #include "sysreg.h"
 #include "trap.h"
 
@@ -130,6 +131,7 @@ void trap_handler(struct trap_frame *tf, unsigned type)
     /* irq taken from el1 with sp_el1, or from 64-bit el0 */
     if (type == 5 || type == 9) {
         irq_handle();
+        sched_irq_exit();
         return;
     }
 
