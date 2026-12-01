@@ -7,7 +7,7 @@
 #include "pmm.h"
 #include "string.h"
 
-extern char __kernel_end[];
+extern char _start[], __kernel_end[];
 
 static uint64_t *bitmap;
 static phys_addr_t base;
@@ -31,6 +31,23 @@ static void range_free(phys_addr_t start, phys_addr_t end)
     }
 }
 
+static void range_reserve(phys_addr_t start, phys_addr_t end)
+{
+    phys_addr_t limit = base + ((phys_addr_t)npages << PAGE_SHIFT);
+
+    start = MAX(ALIGN_DOWN(start, PAGE_SIZE), base);
+    end = MIN(ALIGN_UP(end, PAGE_SIZE), limit);
+
+    for (phys_addr_t pa = start; pa < end; pa += PAGE_SIZE) {
+        size_t pfn = (pa - base) >> PAGE_SHIFT;
+
+        if (!bitmap_test(bitmap, pfn)) {
+            bitmap_set(bitmap, pfn);
+            nfree--;
+        }
+    }
+}
+
 void pmm_init(const struct dt_info *info)
 {
     phys_addr_t lo = UINT64_MAX, hi = 0;
@@ -50,6 +67,8 @@ void pmm_init(const struct dt_info *info)
 
     for (unsigned i = 0; i < info->nram; i++)
         range_free(info->ram[i].base, info->ram[i].base + info->ram[i].size);
+
+    range_reserve((uintptr_t)_start, (uintptr_t)bitmap + BITMAP_WORDS(npages) * sizeof(uint64_t));
 }
 
 size_t pmm_total_pages(void)
