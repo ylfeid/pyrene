@@ -13,6 +13,7 @@ static uint64_t *bitmap;
 static phys_addr_t base;
 static size_t npages;
 static size_t nfree;
+static size_t hint;
 
 static void range_free(phys_addr_t start, phys_addr_t end)
 {
@@ -72,6 +73,44 @@ void pmm_init(const struct dt_info *info)
     range_reserve(info->fdt.base, info->fdt.base + info->fdt.size);
     for (unsigned i = 0; i < info->nreserved; i++)
         range_reserve(info->reserved[i].base, info->reserved[i].base + info->reserved[i].size);
+}
+
+/* Returns the physical address of count contiguous free pages, or 0. */
+phys_addr_t pmm_alloc_pages(size_t count)
+{
+    size_t pfn;
+
+    if (!count || count > nfree)
+        return 0;
+
+    pfn = bitmap_find_clear_run(bitmap, npages, hint, count);
+    if (pfn == npages && hint)
+        pfn = bitmap_find_clear_run(bitmap, npages, 0, count);
+    if (pfn == npages)
+        return 0;
+
+    for (size_t i = 0; i < count; i++)
+        bitmap_set(bitmap, pfn + i);
+    nfree -= count;
+    hint = pfn + count;
+    return base + ((phys_addr_t)pfn << PAGE_SHIFT);
+}
+
+void pmm_free_pages(phys_addr_t pa, size_t count)
+{
+    size_t pfn = (pa - base) >> PAGE_SHIFT;
+
+    if (!IS_ALIGNED(pa, PAGE_SIZE) || pa < base || pfn + count > npages)
+        panic("pmm: bad free of %lu pages at %p", count, (void *)pa);
+
+    for (size_t i = 0; i < count; i++) {
+        if (!bitmap_test(bitmap, pfn + i))
+            panic("pmm: double free at %p", (void *)(pa + (i << PAGE_SHIFT)));
+        bitmap_clear(bitmap, pfn + i);
+    }
+    nfree += count;
+    if (pfn < hint)
+        hint = pfn;
 }
 
 size_t pmm_nr_total(void)
