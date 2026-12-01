@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "bitmap.h"
+#include "irqflags.h"
 #include "kernel.h"
 #include "panic.h"
 #include "pmm.h"
@@ -78,31 +79,38 @@ void pmm_init(const struct dt_info *info)
 /* Returns the physical address of count contiguous free pages, or 0. */
 phys_addr_t pmm_alloc_pages(size_t count)
 {
+    uint64_t flags;
     size_t pfn;
 
-    if (!count || count > nfree)
+    if (!count)
         return 0;
 
-    pfn = bitmap_find_clear_run(bitmap, npages, hint, count);
-    if (pfn == npages && hint)
+    flags = local_irq_save();
+    pfn = count > nfree ? npages : bitmap_find_clear_run(bitmap, npages, hint, count);
+    if (pfn == npages && hint && count <= nfree)
         pfn = bitmap_find_clear_run(bitmap, npages, 0, count);
-    if (pfn == npages)
+    if (pfn == npages) {
+        local_irq_restore(flags);
         return 0;
+    }
 
     for (size_t i = 0; i < count; i++)
         bitmap_set(bitmap, pfn + i);
     nfree -= count;
     hint = pfn + count;
+    local_irq_restore(flags);
     return base + ((phys_addr_t)pfn << PAGE_SHIFT);
 }
 
 void pmm_free_pages(phys_addr_t pa, size_t count)
 {
+    uint64_t flags;
     size_t pfn = (pa - base) >> PAGE_SHIFT;
 
     if (!IS_ALIGNED(pa, PAGE_SIZE) || pa < base || pfn + count > npages)
         panic("pmm: bad free of %lu pages at %p", count, (void *)pa);
 
+    flags = local_irq_save();
     for (size_t i = 0; i < count; i++) {
         if (!bitmap_test(bitmap, pfn + i))
             panic("pmm: double free at %p", (void *)(pa + (i << PAGE_SHIFT)));
@@ -111,6 +119,7 @@ void pmm_free_pages(phys_addr_t pa, size_t count)
     nfree += count;
     if (pfn < hint)
         hint = pfn;
+    local_irq_restore(flags);
 }
 
 size_t pmm_nr_total(void)
