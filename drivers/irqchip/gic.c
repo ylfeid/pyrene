@@ -27,11 +27,14 @@ void gic_init(uintptr_t dist, uintptr_t cpu)
         mmio_write32(gicd + GICD_ITARGETSR(i), 0x01010101U);
     mmio_write32(gicd + GICD_CTLR, 1);
 
-    gic_cpu_init();
+    (void)gic_cpu_init();
 }
 
-/* Per-cpu setup: the cpu interface and the banked sgi/ppi registers. */
-void gic_cpu_init(void)
+/*
+ * Per-cpu setup: the cpu interface and the banked sgi/ppi registers.
+ * Returns this cpu's bit in the sgi target list.
+ */
+uint8_t gic_cpu_init(void)
 {
     mmio_write32(gicd + GICD_ICENABLER(0), ~0U);
     mmio_write32(gicd + GICD_ICPENDR(0), ~0U);
@@ -41,6 +44,9 @@ void gic_cpu_init(void)
     mmio_write32(gicc + GICC_PMR, 0xf0);
     mmio_write32(gicc + GICC_BPR, 0);
     mmio_write32(gicc + GICC_CTLR, 1);
+
+    /* The banked targets of the private interrupts name the reading cpu. */
+    return mmio_read32(gicd + GICD_ITARGETSR(0)) & 0xff;
 }
 
 unsigned gic_nr_irqs(void)
@@ -66,4 +72,10 @@ uint32_t gic_ack(void)
 void gic_eoi(uint32_t iar)
 {
     mmio_write32(gicc + GICC_EOIR, iar);
+}
+
+void gic_send_sgi(unsigned intid, uint8_t targets)
+{
+    __asm__ volatile("dsb ishst" ::: "memory");
+    mmio_write32(gicd + GICD_SGIR, ((uint32_t)targets << 16) | (intid & 0xf));
 }
