@@ -217,6 +217,24 @@ static void selftest_thread_brk(void)
     thread_yield();
 }
 
+static void selftest_ipi(void)
+{
+    uint64_t deadline;
+
+    CHECK(nr_cpus > 1);
+    for (unsigned i = 1; i < nr_cpus; i++) {
+        unsigned long before = cpus[i].ipi_count;
+
+        smp_send_ipi(i, IPI_PING);
+        deadline = timer_uptime_ns() + 100000000UL;
+        while (cpus[i].ipi_count == before)
+            CHECK(timer_uptime_ns() < deadline);
+        printk("selftest ipi: cpu %u answered\n", i);
+    }
+    CHECK(cpus[0].ipi_count == 0);
+    printk("selftest ipi: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -231,6 +249,8 @@ static void selftest(const char *bootargs)
         selftest_sleep();
     if (strstr(bootargs, "selftest=thread-brk"))
         selftest_thread_brk();
+    if (strstr(bootargs, "selftest=ipi"))
+        selftest_ipi();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
