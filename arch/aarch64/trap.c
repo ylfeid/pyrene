@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
 #include <stdint.h>
 #include "esr.h"
 #include "panic.h"
@@ -55,6 +56,34 @@ static int far_valid(unsigned ec)
     }
 }
 
+static void describe_abort(unsigned ec, uint64_t iss)
+{
+    unsigned fsc = ESR_xFSC(iss);
+    const char *what = NULL;
+
+    if (fsc == ESR_FSC_ALIGNMENT) {
+        what = "alignment fault";
+    } else if (fsc < 0x10) {
+        switch (ESR_FSC_TYPE(fsc)) {
+        case ESR_FSC_ADDR_SIZE:   what = "address size fault"; break;
+        case ESR_FSC_TRANSLATION: what = "translation fault"; break;
+        case ESR_FSC_ACCESS:      what = "access flag fault"; break;
+        case ESR_FSC_PERMISSION:  what = "permission fault"; break;
+        }
+    } else if (fsc == ESR_FSC_EXTERNAL) {
+        what = "synchronous external abort";
+    }
+
+    printk("  fault: %s", what ? what : "unknown");
+    if (fsc < 0x10)
+        printk(", level %u", ESR_FSC_LEVEL(fsc));
+    if (ec == ESR_EC_DABT_LOW || ec == ESR_EC_DABT_CUR)
+        printk(", %s", iss & ESR_WNR ? "write" : "read");
+    else
+        printk(", fetch");
+    printk(" (fsc 0x%02x)\n", fsc);
+}
+
 static void dump_regs(const struct trap_frame *tf)
 {
     for (unsigned i = 0; i < 31; i++)
@@ -103,6 +132,9 @@ void trap_handler(struct trap_frame *tf, unsigned type)
                esr, ec, ec_names[ec] ? ec_names[ec] : "reserved", ESR_ISS(esr));
         if (far_valid(ec))
             printk("  far: %p\n", (void *)far);
+        if (ec == ESR_EC_IABT_LOW || ec == ESR_EC_IABT_CUR ||
+            ec == ESR_EC_DABT_LOW || ec == ESR_EC_DABT_CUR)
+            describe_abort(ec, ESR_ISS(esr));
     }
     printk("  elr: %p  spsr: 0x%08lx\n", (void *)tf->elr, tf->spsr);
     dump_regs(tf);

@@ -29,3 +29,15 @@
 #define ESR_EC_WATCHPT_LOW  0x34
 #define ESR_EC_WATCHPT_CUR  0x35
 #define ESR_EC_BRK64        0x3c
+
+/* Instruction and data abort ISS */
+#define ESR_xFSC(iss)       ((iss) & 0x3f)
+#define ESR_WNR             (1UL << 6)
+#define ESR_FSC_LEVEL(fsc)  ((fsc) & 3)
+#define ESR_FSC_TYPE(fsc)   ((fsc) & 0x3c)
+#define ESR_FSC_ADDR_SIZE   0x00
+#define ESR_FSC_TRANSLATION 0x04
+#define ESR_FSC_ACCESS      0x08
+#define ESR_FSC_PERMISSION  0x0c
+#define ESR_FSC_EXTERNAL    0x10
+#define ESR_FSC_ALIGNMENT   0x21
