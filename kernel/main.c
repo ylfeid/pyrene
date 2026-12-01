@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <stdint.h>
 #include "devicetree.h"
+#include "gic.h"
+#include "irqflags.h"
 #include "kernel.h"
 #include "panic.h"
 #include "pl011.h"
@@ -10,6 +12,7 @@
 #include "trap.h"
 #include "vm.h"
 #include "sysreg.h"
+#include "timer.h"
 
 #define EARLY_UART  0x09000000UL
 
@@ -91,10 +94,10 @@ static void selftest(const char *bootargs)
         selftest_brk();
 }
 
-static void halt(void)
+static void idle(void)
 {
     for (;;)
-        __asm__ volatile("wfe");
+        wait_for_interrupt();
 }
 
 void kernel_main(uintptr_t dtb)
@@ -153,6 +156,15 @@ void kernel_main(uintptr_t dtb)
     printk("  mmu:             on, %lu KiB of page tables\n",
            (free_before_mmu - pmm_nr_free()) * (PAGE_SIZE >> 10));
 
+    if (!info.has_gic)
+        panic("no interrupt controller in devicetree");
+    if (!info.timer_irq)
+        panic("no architected timer in devicetree");
+    gic_init(info.gic_dist, info.gic_cpu);
+    timer_init(info.timer_irq);
+    printk("  timer:           %lu Hz counter, %u Hz tick\n", timer_freq(), HZ);
+    local_irq_enable();
+
     selftest(info.bootargs);
-    halt();
+    idle();
 }
