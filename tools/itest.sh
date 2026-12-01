@@ -60,20 +60,26 @@ boot "selftest=brk"
 check brk "bootargs: *selftest=brk" "exception: sync (el1h)" "ec 0x3c brk, iss 0x0000042" \
     "x30: " "backtrace:" "KERNEL PANIC: unhandled exception"
 
-pcs=""
-for a in $(sed -n '/backtrace:/,/^$/p' "$out" | grep -o '0x[0-9a-f]*'); do
-    [ -n "$pcs" ] && a=$(printf '0x%x' $((a - 4)))
-    pcs="$pcs $a"
-done
-frames=$("$symbolizer" --obj=build/kernel.elf --functions=short $pcs | \
-    grep -v -e : -e '^$' | tr '\n' ' ')
-echo "backtrace symbols: $frames"
-for fn in selftest_brk kernel_main; do
-    case " $frames " in
-    *" $fn "*) ;;
-    *) echo "FAIL (brk): '$fn' not in backtrace"; fail=1 ;;
-    esac
-done
+check_backtrace() {
+    name=$1
+    shift
+    pcs=""
+    for a in $(sed -n '/backtrace:/,/^$/p' "$out" | grep -o '0x[0-9a-f]*'); do
+        [ -n "$pcs" ] && a=$(printf '0x%x' $((a - 4)))
+        pcs="$pcs $a"
+    done
+    frames=$("$symbolizer" --obj=build/kernel.elf --functions=short $pcs | \
+        grep -v -e : -e '^$' | tr '\n' ' ')
+    echo "backtrace symbols ($name): $frames"
+    for fn in "$@"; do
+        case " $frames " in
+        *" $fn "*) ;;
+        *) echo "FAIL ($name): '$fn' not in backtrace"; fail=1 ;;
+        esac
+    done
+}
+
+check_backtrace brk selftest_brk kernel_main
 
 if [ "$fail" -eq 0 ]; then
     echo "itest: PASS"
