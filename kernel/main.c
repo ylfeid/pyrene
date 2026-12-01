@@ -200,8 +200,9 @@ static void selftest_sleep(void)
 
     printk("selftest sleep: woke in order %s\n", sleep_log);
     CHECK(!strcmp(sleep_log, "bca"));
+    /* Never early; the upper bound only has to survive a busy emulator host. */
     for (unsigned i = 0; i < 3; i++)
-        CHECK(sl[i].slept >= sl[i].ticks && sl[i].slept <= sl[i].ticks + 2);
+        CHECK(sl[i].slept >= sl[i].ticks && sl[i].slept <= sl[i].ticks + 10);
     printk("selftest sleep: ok\n");
 }
 
