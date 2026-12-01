@@ -27,7 +27,10 @@ check() {
 
 boot ""
 check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)" \
-    "mmu: *on"
+    "mmu: *on" "gic: *dist 0x0000000008000000" "timer: *virtual, irq 27" "100 Hz tick"
+
+boot "selftest=timer"
+check timer "selftest timer: ok"
 
 boot "selftest=wx"
 check wx "exception: sync (el1h)" "ec 0x25 data abort" \
