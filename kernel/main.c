@@ -326,5 +326,6 @@ void kernel_main(uintptr_t dtb)
     local_irq_enable();
 
     selftest(info.bootargs);
+    printk("boot complete\n");
     idle();
 }
