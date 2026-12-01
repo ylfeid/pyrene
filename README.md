@@ -23,6 +23,9 @@ Early bring-up. Boots on QEMU `virt` (aarch64), reads its hardware layout from t
 - [x] Interrupts and timer
 - [x] Threads and scheduler
 - [ ] SMP
+  - [x] Secondary cpu bring-up via PSCI
+  - [x] Spinlocks, per-cpu data, IPIs
+  - [ ] Scheduling on every cpu
 - [ ] Userspace
 - [ ] virtio and networking
 - [ ] Raspberry Pi 4
