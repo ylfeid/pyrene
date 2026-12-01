@@ -15,6 +15,7 @@ struct dt_state {
     uint32_t irqs_len;
     int is_chosen;
     int is_cpu;
+    int is_psci;
     int have_reg;
     uint64_t reg_base;
     const uint8_t *reg;
@@ -42,6 +43,7 @@ static int on_node(void *arg, const struct fdt_node *node)
     st->reg_len = 0;
     st->is_chosen = node->depth == 1 && name_is(node->name, "chosen");
     st->have_reg = 0;
+    st->is_psci = node->depth == 1 && name_is(node->name, "psci");
     st->is_cpu = node->depth == 2 && !strncmp(node->name, "cpu@", 4);
 
     if (st->is_cpu)
@@ -55,6 +57,13 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
     struct dt_state *st = arg;
     struct dt_info *info = st->info;
     
+    if (st->is_psci && !strcmp(name, "method")) {
+        if (!strcmp(data, "hvc"))
+            info->psci = PSCI_HVC;
+        else if (!strcmp(data, "smc"))
+            info->psci = PSCI_SMC;
+    }
+
     if (st->is_chosen) {
         if (!strcmp(name, "bootargs"))
             info->bootargs = data;

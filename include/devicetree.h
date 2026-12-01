@@ -5,6 +5,12 @@
 #define DT_MAX_REGIONS 8
 #define DT_MAX_CPUS    8
 
+enum psci_conduit {
+    PSCI_NONE,
+    PSCI_HVC,
+    PSCI_SMC,
+};
+
 struct dt_region {
     uint64_t base;
     uint64_t size;
@@ -18,6 +24,7 @@ struct dt_info {
     unsigned nreserved;
     unsigned ncpus;
     uint64_t cpu_mpidr[DT_MAX_CPUS];
+    enum psci_conduit psci;
     int has_uart;
     uint64_t uart_base;
     int has_gic;
