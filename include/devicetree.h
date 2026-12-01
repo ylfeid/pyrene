@@ -21,6 +21,7 @@ struct dt_info {
     int has_gic;
     uint64_t gic_dist;
     uint64_t gic_cpu;
+    unsigned timer_irq;     /* virtual timer interrupt id, 0 if absent */
     const char *bootargs;
     const char *stdout_path;
 };

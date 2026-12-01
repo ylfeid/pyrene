@@ -123,6 +123,9 @@ void kernel_main(uintptr_t dtb)
         printk("  gic:             dist %p, cpu %p\n",
                (void *)(uintptr_t)info.gic_dist, (void *)(uintptr_t)info.gic_cpu);
 
+    if (info.timer_irq)
+        printk("  timer:           virtual, irq %u\n", info.timer_irq);
+
     if (info.stdout_path)
         printk("  stdout-path:     %s\n", info.stdout_path);
     if (info.bootargs)

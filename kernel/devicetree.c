@@ -10,6 +10,9 @@ struct dt_state {
     int is_memory;
     int is_uart;
     int is_gic;
+    int is_timer;
+    const uint8_t *irqs;
+    uint32_t irqs_len;
     int is_chosen;
     int have_reg;
     uint64_t reg_base;
@@ -31,6 +34,9 @@ static int on_node(void *arg, const struct fdt_node *node)
     st->is_memory = node->depth == 1 && name_is(node->name, "memory");
     st->is_uart = 0;
     st->is_gic = 0;
+    st->is_timer = 0;
+    st->irqs = NULL;
+    st->irqs_len = 0;
     st->reg = NULL;
     st->reg_len = 0;
     st->is_chosen = node->depth == 1 && name_is(node->name, "chosen");
@@ -73,12 +79,17 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
             st->have_reg = 1;
             st->reg_base = fdt_read_cells(data, a);
         }
+    } else if (!strcmp(name, "interrupts")) {
+        st->irqs = data;
+        st->irqs_len = len;
     } else if (!strcmp(name, "compatible")) {
         if (fdt_compatible(data, len, "arm,pl011"))
             st->is_uart = 1;
         if (fdt_compatible(data, len, "arm,cortex-a15-gic") ||
             fdt_compatible(data, len, "arm,gic-400"))
             st->is_gic = 1;
+        if (fdt_compatible(data, len, "arm,armv8-timer"))
+            st->is_timer = 1;
     }
 
     if (st->is_uart && st->have_reg && !info->has_uart) {
@@ -96,6 +107,16 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
             info->gic_cpu = fdt_read_cells(st->reg + stride, a);
             info->has_gic = 1;
         }
+    }
+    /*
+     * The architected timer lists four PPIs: secure physical, non-secure
+     * physical, virtual and hypervisor. Each is <type number flags>.
+     */
+    if (st->is_timer && st->irqs && st->irqs_len >= 3 * 12 && !info->timer_irq) {
+        const uint8_t *virt = st->irqs + 2 * 12;
+
+        if (fdt_read_cells(virt, 1) == 1)
+            info->timer_irq = 16 + fdt_read_cells(virt + 4, 1);
     }
     return 0;
 }
