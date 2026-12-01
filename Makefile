@@ -17,6 +17,7 @@ SRCS     := arch/aarch64/boot.S \
             kernel/printk.c \
 			kernel/panic.c \
             kernel/devicetree.c \
+            kernel/irq.c \
             lib/fdt.c \
             lib/string.c \
             lib/bitmap.c \
