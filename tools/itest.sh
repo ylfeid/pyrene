@@ -8,7 +8,13 @@ boot() {
     qemu-system-aarch64 -machine virt -cpu cortex-a53 -smp 4 -m 512M \
         -nographic -kernel build/Image -append "$1" < /dev/null > "$out" 2>&1 &
     pid=$!
-    sleep 4
+    # Stop as soon as the kernel finishes booting or panics, else after 8s.
+    for _ in $(seq 80); do
+        grep -q -e "boot complete" -e "KERNEL PANIC" "$out" 2>/dev/null && break
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+    done
+    sleep 0.2
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
     cat "$out"
