@@ -95,12 +95,47 @@ static void selftest_timer(void)
     printk("selftest timer: ok\n");
 }
 
+#define COOP_THREADS    3
+#define COOP_ROUNDS     4
+
+static char coop_log[COOP_THREADS * COOP_ROUNDS + 1];
+static unsigned coop_pos;
+static volatile unsigned coop_done;
+
+static void coop_worker(void *arg)
+{
+    char id = (char)(uintptr_t)arg;
+
+    for (unsigned i = 0; i < COOP_ROUNDS; i++) {
+        coop_log[coop_pos++] = id;
+        thread_yield();
+    }
+    coop_done++;
+}
+
+static void selftest_threads(void)
+{
+    size_t before = pmm_nr_free();
+
+    for (unsigned i = 0; i < COOP_THREADS; i++)
+        CHECK(thread_create("coop", coop_worker, (void *)(uintptr_t)('a' + i)));
+    while (coop_done < COOP_THREADS)
+        thread_yield();
+
+    printk("selftest threads: %s\n", coop_log);
+    CHECK(!strcmp(coop_log, "abcabcabcabc"));
+    CHECK(pmm_nr_free() == before);
+    printk("selftest threads: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
         return;
     if (strstr(bootargs, "selftest=timer"))
         selftest_timer();
+    if (strstr(bootargs, "selftest=threads"))
+        selftest_threads();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
