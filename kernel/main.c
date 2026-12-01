@@ -167,6 +167,41 @@ static void selftest_preempt(void)
     printk("selftest preempt: ok\n");
 }
 
+struct sleeper {
+    char id;
+    uint64_t ticks;
+    uint64_t slept;
+};
+
+static char sleep_log[4];
+static volatile unsigned sleep_pos;
+
+static void sleep_worker(void *arg)
+{
+    struct sleeper *s = arg;
+    uint64_t start = timer_ticks();
+
+    thread_sleep(s->ticks);
+    s->slept = timer_ticks() - start;
+    sleep_log[sleep_pos++] = s->id;
+}
+
+static void selftest_sleep(void)
+{
+    struct sleeper sl[3] = { { 'a', 30, 0 }, { 'b', 10, 0 }, { 'c', 20, 0 } };
+
+    for (unsigned i = 0; i < 3; i++)
+        CHECK(thread_create("sleep", sleep_worker, &sl[i]));
+    while (sleep_pos < 3)
+        wait_for_interrupt();
+
+    printk("selftest sleep: woke in order %s\n", sleep_log);
+    CHECK(!strcmp(sleep_log, "bca"));
+    for (unsigned i = 0; i < 3; i++)
+        CHECK(sl[i].slept >= sl[i].ticks && sl[i].slept <= sl[i].ticks + 2);
+    printk("selftest sleep: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -177,6 +212,8 @@ static void selftest(const char *bootargs)
         selftest_threads();
     if (strstr(bootargs, "selftest=preempt"))
         selftest_preempt();
+    if (strstr(bootargs, "selftest=sleep"))
+        selftest_sleep();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
