@@ -2,10 +2,10 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "bitmap.h"
-#include "irqflags.h"
 #include "kernel.h"
 #include "panic.h"
 #include "pmm.h"
+#include "spinlock.h"
 #include "string.h"
 
 extern char _start[], __kernel_end[];
@@ -15,6 +15,7 @@ static phys_addr_t base;
 static size_t npages;
 static size_t nfree;
 static size_t hint;
+static spinlock_t pmm_lock = SPINLOCK_INIT;
 
 static void range_free(phys_addr_t start, phys_addr_t end)
 {
@@ -85,12 +86,12 @@ phys_addr_t pmm_alloc_pages(size_t count)
     if (!count)
         return 0;
 
-    flags = local_irq_save();
+    flags = spin_lock_irqsave(&pmm_lock);
     pfn = count > nfree ? npages : bitmap_find_clear_run(bitmap, npages, hint, count);
     if (pfn == npages && hint && count <= nfree)
         pfn = bitmap_find_clear_run(bitmap, npages, 0, count);
     if (pfn == npages) {
-        local_irq_restore(flags);
+        spin_unlock_irqrestore(&pmm_lock, flags);
         return 0;
     }
 
@@ -98,7 +99,7 @@ phys_addr_t pmm_alloc_pages(size_t count)
         bitmap_set(bitmap, pfn + i);
     nfree -= count;
     hint = pfn + count;
-    local_irq_restore(flags);
+    spin_unlock_irqrestore(&pmm_lock, flags);
     return base + ((phys_addr_t)pfn << PAGE_SHIFT);
 }
 
@@ -110,7 +111,7 @@ void pmm_free_pages(phys_addr_t pa, size_t count)
     if (!IS_ALIGNED(pa, PAGE_SIZE) || pa < base || pfn + count > npages)
         panic("pmm: bad free of %lu pages at %p", count, (void *)pa);
 
-    flags = local_irq_save();
+    flags = spin_lock_irqsave(&pmm_lock);
     for (size_t i = 0; i < count; i++) {
         if (!bitmap_test(bitmap, pfn + i))
             panic("pmm: double free at %p", (void *)(pa + (i << PAGE_SHIFT)));
@@ -119,7 +120,7 @@ void pmm_free_pages(phys_addr_t pa, size_t count)
     nfree += count;
     if (pfn < hint)
         hint = pfn;
-    local_irq_restore(flags);
+    spin_unlock_irqrestore(&pmm_lock, flags);
 }
 
 size_t pmm_nr_total(void)
