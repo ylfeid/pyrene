@@ -12,6 +12,7 @@
 #include "psci.h"
 #include "sched.h"
 #include "smp.h"
+#include "spinlock.h"
 #include "string.h"
 #include "trap.h"
 #include "vm.h"
@@ -262,6 +263,50 @@ static void selftest_ipi(void)
     printk("selftest ipi: ok\n");
 }
 
+#define SMP_THREADS     8
+#define SMP_INCREMENTS  20000
+
+static spinlock_t smp_lock = SPINLOCK_INIT;
+static uint64_t smp_counter;
+static unsigned smp_cpus_seen;
+static unsigned smp_done;
+
+static void smp_worker(void *arg)
+{
+    uint64_t end;
+
+    (void)arg;
+    for (unsigned i = 0; i < SMP_INCREMENTS; i++) {
+        uint64_t flags = spin_lock_irqsave(&smp_lock);
+
+        smp_counter++;
+        spin_unlock_irqrestore(&smp_lock, flags);
+    }
+    /* Keep running for a few ticks so the threads spread out. */
+    end = timer_ticks() + 3;
+    do
+        __atomic_fetch_or(&smp_cpus_seen, 1U << cpu_id(), __ATOMIC_RELAXED);
+    while (timer_ticks() < end);
+    __atomic_fetch_add(&smp_done, 1, __ATOMIC_RELEASE);
+}
+
+static void selftest_smp(void)
+{
+    unsigned ncpus;
+
+    for (unsigned i = 0; i < SMP_THREADS; i++)
+        CHECK(thread_create("smp", smp_worker, NULL));
+    while (__atomic_load_n(&smp_done, __ATOMIC_ACQUIRE) < SMP_THREADS)
+        wait_for_interrupt();
+
+    ncpus = __builtin_popcount(smp_cpus_seen);
+    printk("selftest smp: counter %lu, threads ran on %u of %u cpus\n",
+           smp_counter, ncpus, nr_cpus);
+    CHECK(smp_counter == (uint64_t)SMP_THREADS * SMP_INCREMENTS);
+    CHECK(nr_cpus == 1 || ncpus > 1);
+    printk("selftest smp: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -278,6 +323,8 @@ static void selftest(const char *bootargs)
         selftest_thread_brk();
     if (strstr(bootargs, "selftest=ipi"))
         selftest_ipi();
+    if (strstr(bootargs, "selftest=smp"))
+        selftest_smp();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
