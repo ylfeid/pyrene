@@ -22,6 +22,7 @@ struct cpu {
     struct thread *idle;
     struct thread *zombie;  /* exited thread to free after the switch */
     int need_resched;
+    uint64_t timer_deadline;
 };
 
 /* secondary_entry in boot.S loads the stack from here */

@@ -221,11 +221,13 @@ static void wake_sleepers(void)
 /* Timer interrupt: charge the running thread and ask for a switch when due. */
 void sched_tick(void)
 {
-    spin_lock(&rq_lock);
-    wake_sleepers();
-    spin_unlock(&rq_lock);
-
     struct cpu *cpu = this_cpu();
+
+    if (cpu->id == 0) {
+        spin_lock(&rq_lock);
+        wake_sleepers();
+        spin_unlock(&rq_lock);
+    }
 
     if (cpu->current == cpu->idle) {
         if (!list_empty(&runqueue))
