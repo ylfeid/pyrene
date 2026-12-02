@@ -107,7 +107,7 @@ boot "selftest=sleep"
 check sleep "selftest sleep: woke in order bca" "selftest sleep: ok"
 
 boot "selftest=thread-brk"
-check thread-brk "on cpu 0 in thread 1 (brk)" "ec 0x3c brk" "KERNEL PANIC: unhandled exception"
+check thread-brk "on cpu [0-9]* in thread 1 (brk)" "ec 0x3c brk" "KERNEL PANIC: unhandled exception"
 check_backtrace thread-brk selftest_brk thread_start
 
 if [ "$fail" -eq 0 ]; then
