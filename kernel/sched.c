@@ -237,12 +237,9 @@ void sched_tick(void)
     }
 }
 
-/*
- * Last thing on the irq path before returning to the interrupted code.
- * Threads only run on the boot cpu until the scheduler learns about smp.
- */
+/* Last thing on the irq path before returning to the interrupted code. */
 void sched_irq_exit(void)
 {
-    if (this_cpu()->need_resched && cpu_id() == 0)
+    if (this_cpu()->need_resched)
         schedule();
 }

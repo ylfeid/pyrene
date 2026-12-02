@@ -18,7 +18,10 @@
 #define SECONDARY_STACK_PAGES   THREAD_STACK_PAGES
 #define ONLINE_TIMEOUT_NS       500000000UL
 
-/* First C code on a secondary cpu, still with the mmu off. */
+/*
+ * First C code on a secondary cpu, still with the mmu off. Once set up it
+ * becomes this cpu's idle thread and runs whatever the scheduler hands it.
+ */
 void secondary_main(void)
 {
     struct cpu *cpu;
@@ -28,6 +31,7 @@ void secondary_main(void)
 
     cpu = this_cpu();
     cpu->gic_mask = gic_cpu_init();
+    sched_init_secondary();
     __atomic_store_n(&cpu->online, 1, __ATOMIC_RELEASE);
     __asm__ volatile("sev");
 
