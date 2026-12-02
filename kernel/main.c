@@ -307,6 +307,51 @@ static void selftest_smp(void)
     printk("selftest smp: ok\n");
 }
 
+#define WAKEUP_SAMPLES  5
+
+static volatile uint64_t wakeup_started;
+
+static void wakeup_worker(void *arg)
+{
+    (void)arg;
+    wakeup_started = timer_uptime_ns();
+}
+
+/*
+ * How long a new thread waits for an idle cpu to pick it up. The boot cpu
+ * keeps spinning meanwhile, so another cpu has to take it.
+ */
+static void selftest_wakeup(void)
+{
+    uint64_t lat[WAKEUP_SAMPLES];
+
+    CHECK(nr_cpus > 1);
+    for (unsigned i = 0; i < WAKEUP_SAMPLES; i++) {
+        uint64_t t0;
+
+        wakeup_started = 0;
+        t0 = timer_uptime_ns();
+        CHECK(thread_create("wakeup", wakeup_worker, NULL));
+        while (!wakeup_started)
+            ;
+        lat[i] = wakeup_started - t0;
+        /* The boot thread is cpu 0's idle thread and may not sleep; spin instead. */
+        for (uint64_t t = timer_ticks(); timer_ticks() < t + 2;)
+            ;
+    }
+
+    for (unsigned i = 1; i < WAKEUP_SAMPLES; i++)
+        for (unsigned j = i; j && lat[j - 1] > lat[j]; j--) {
+            uint64_t t = lat[j];
+
+            lat[j] = lat[j - 1];
+            lat[j - 1] = t;
+        }
+    printk("selftest wakeup: median %lu us, worst %lu us\n",
+           lat[WAKEUP_SAMPLES / 2] / 1000, lat[WAKEUP_SAMPLES - 1] / 1000);
+    printk("selftest wakeup: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -325,6 +370,8 @@ static void selftest(const char *bootargs)
         selftest_ipi();
     if (strstr(bootargs, "selftest=smp"))
         selftest_smp();
+    if (strstr(bootargs, "selftest=wakeup"))
+        selftest_wakeup();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
