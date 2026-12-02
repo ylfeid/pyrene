@@ -103,17 +103,26 @@ static void selftest_timer(void)
 
 static char coop_log[COOP_THREADS * COOP_ROUNDS + 1];
 static unsigned coop_pos;
-static volatile unsigned coop_done;
+static unsigned coop_done;
 
 static void coop_worker(void *arg)
 {
     char id = (char)(uintptr_t)arg;
 
     for (unsigned i = 0; i < COOP_ROUNDS; i++) {
-        coop_log[coop_pos++] = id;
+        coop_log[__atomic_fetch_add(&coop_pos, 1, __ATOMIC_RELAXED)] = id;
         thread_yield();
     }
-    coop_done++;
+    __atomic_fetch_add(&coop_done, 1, __ATOMIC_RELEASE);
+}
+
+/* Exited threads are freed by whichever cpu switches away from them. */
+static void wait_for_free_pages(size_t expected)
+{
+    uint64_t deadline = timer_uptime_ns() + 100000000UL;
+
+    while (pmm_nr_free() != expected && timer_uptime_ns() < deadline)
+        thread_yield();
 }
 
 static void selftest_threads(void)
@@ -122,11 +131,19 @@ static void selftest_threads(void)
 
     for (unsigned i = 0; i < COOP_THREADS; i++)
         CHECK(thread_create("coop", coop_worker, (void *)(uintptr_t)('a' + i)));
-    while (coop_done < COOP_THREADS)
+    while (__atomic_load_n(&coop_done, __ATOMIC_ACQUIRE) < COOP_THREADS)
         thread_yield();
 
+    /* With several cpus the interleaving varies; every round must be there. */
     printk("selftest threads: %s\n", coop_log);
-    CHECK(!strcmp(coop_log, "abcabcabcabc"));
+    for (unsigned i = 0; i < COOP_THREADS; i++) {
+        unsigned n = 0;
+
+        for (unsigned j = 0; j < COOP_THREADS * COOP_ROUNDS; j++)
+            n += coop_log[j] == (char)('a' + i);
+        CHECK(n == COOP_ROUNDS);
+    }
+    wait_for_free_pages(before);
     CHECK(pmm_nr_free() == before);
     printk("selftest threads: ok\n");
 }

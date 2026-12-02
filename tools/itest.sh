@@ -92,7 +92,7 @@ check_backtrace() {
 check_backtrace brk selftest_brk kernel_main
 
 boot "selftest=threads"
-check threads "selftest threads: abcabcabcabc" "selftest threads: ok"
+check threads "selftest threads: ok"
 
 boot "selftest=preempt"
 check preempt "selftest preempt: ok"
