@@ -12,24 +12,39 @@
 #include "string.h"
 #include "timer.h"
 
-/* The boot thread becomes the idle thread: it runs only when nothing else can. */
-static struct thread boot_thread = {
-    .state = THREAD_RUNNING,
-    .name = "idle",
-};
-
-static struct thread *current = &boot_thread;
-static struct thread *idle = &boot_thread;
-static struct thread *zombie;
+/*
+ * Each cpu's boot context becomes its idle thread, which runs only when
+ * nothing else can. The boot cpu's idle thread is the one running
+ * kernel_main.
+ */
+static struct thread idle_threads[MAX_CPUS];
 static LIST_HEAD(runqueue);
 static LIST_HEAD(sleepers);
 static spinlock_t rq_lock = SPINLOCK_INIT;
 static unsigned next_tid = 1;
-static int need_resched;
+
+static void init_idle(uintptr_t stack)
+{
+    struct cpu *cpu = this_cpu();
+    struct thread *t = &idle_threads[cpu->id];
+
+    t->state = THREAD_RUNNING;
+    t->name = "idle";
+    t->stack = stack;
+    list_init(&t->node);
+    cpu->idle = t;
+    cpu->current = t;
+}
 
 void sched_init(void)
 {
-    list_init(&boot_thread.node);
+    init_idle(0);
+}
+
+/* Secondary cpus run on a THREAD_STACK_SIZE stack allocated by smp_boot. */
+void sched_init_secondary(void)
+{
+    init_idle(this_cpu()->stack_top - THREAD_STACK_SIZE);
 }
 
 extern char __stack_bottom[], __stack_top[];
@@ -47,7 +62,7 @@ void thread_stack_bounds(const struct thread *t, uintptr_t *lo, uintptr_t *hi)
 
 struct thread *current_thread(void)
 {
-    return current;
+    return this_cpu()->current;
 }
 
 /*
@@ -58,9 +73,10 @@ struct thread *current_thread(void)
  */
 static void finish_switch(void)
 {
-    struct thread *dead = zombie;
+    struct cpu *cpu = this_cpu();
+    struct thread *dead = cpu->zombie;
 
-    zombie = NULL;
+    cpu->zombie = NULL;
     spin_unlock(&rq_lock);
     if (dead) {
         pmm_free_pages(dead->stack, THREAD_STACK_PAGES);
@@ -71,28 +87,29 @@ static void finish_switch(void)
 /* Picks and switches to the next thread. Interrupts off, rq_lock held. */
 static void __schedule(void)
 {
-    struct thread *prev = current, *next;
+    struct cpu *cpu = this_cpu();
+    struct thread *prev = cpu->current, *next;
 
     if (prev->state == THREAD_RUNNING) {
         prev->state = THREAD_READY;
-        if (prev != idle)
+        if (prev != cpu->idle)
             list_add_tail(&prev->node, &runqueue);
     } else if (prev->state == THREAD_DEAD) {
-        zombie = prev;
+        cpu->zombie = prev;
     }
 
     if (!list_empty(&runqueue)) {
         next = list_first_entry(&runqueue, struct thread, node);
         list_del(&next->node);
     } else {
-        next = idle;
+        next = cpu->idle;
     }
 
     next->state = THREAD_RUNNING;
     next->slice = SCHED_SLICE_TICKS;
-    need_resched = 0;
+    cpu->need_resched = 0;
     if (next != prev) {
-        current = next;
+        cpu->current = next;
         cpu_switch_to(&prev->ctx, &next->ctx);
     }
     finish_switch();
@@ -114,13 +131,16 @@ void thread_yield(void)
 
 void thread_exit(void)
 {
+    struct thread *self;
+
     local_irq_disable();
-    if (current == idle)
+    self = current_thread();
+    if (self == this_cpu()->idle)
         panic("sched: the idle thread cannot exit");
     spin_lock(&rq_lock);
-    current->state = THREAD_DEAD;
+    self->state = THREAD_DEAD;
     __schedule();
-    panic("sched: dead thread %s was scheduled", current->name);
+    panic("sched: dead thread %s was scheduled", self->name);
 }
 
 /* Called by thread_trampoline on a new thread's first run. */
@@ -167,16 +187,17 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg)
 /* Blocks the calling thread for at least the given number of timer ticks. */
 void thread_sleep(uint64_t ticks)
 {
+    struct thread *self;
     uint64_t flags;
-
-    if (current == idle)
-        panic("sched: the idle thread cannot sleep");
 
     /* Hold the lock until switched out so no cpu can wake us half-saved. */
     flags = spin_lock_irqsave(&rq_lock);
-    current->wake_tick = timer_ticks() + ticks;
-    current->state = THREAD_BLOCKED;
-    list_add_tail(&current->node, &sleepers);
+    self = current_thread();
+    if (self == this_cpu()->idle)
+        panic("sched: the idle thread cannot sleep");
+    self->wake_tick = timer_ticks() + ticks;
+    self->state = THREAD_BLOCKED;
+    list_add_tail(&self->node, &sleepers);
     __schedule();
     local_irq_restore(flags);
 }
@@ -203,11 +224,14 @@ void sched_tick(void)
     spin_lock(&rq_lock);
     wake_sleepers();
     spin_unlock(&rq_lock);
-    if (current == idle) {
+
+    struct cpu *cpu = this_cpu();
+
+    if (cpu->current == cpu->idle) {
         if (!list_empty(&runqueue))
-            need_resched = 1;
-    } else if (current->slice && !--current->slice) {
-        need_resched = 1;
+            cpu->need_resched = 1;
+    } else if (cpu->current->slice && !--cpu->current->slice) {
+        cpu->need_resched = 1;
     }
 }
 
@@ -217,6 +241,6 @@ void sched_tick(void)
  */
 void sched_irq_exit(void)
 {
-    if (need_resched && cpu_id() == 0)
+    if (this_cpu()->need_resched && cpu_id() == 0)
         schedule();
 }

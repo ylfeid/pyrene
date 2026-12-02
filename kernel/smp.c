@@ -8,13 +8,14 @@
 #include "percpu.h"
 #include "pmm.h"
 #include "printk.h"
+#include "sched.h"
 #include "psci.h"
 #include "smp.h"
 #include "timer.h"
 #include "trap.h"
 #include "vm.h"
 
-#define SECONDARY_STACK_PAGES   4
+#define SECONDARY_STACK_PAGES   THREAD_STACK_PAGES
 #define ONLINE_TIMEOUT_NS       500000000UL
 
 /* First C code on a secondary cpu, still with the mmu off. */

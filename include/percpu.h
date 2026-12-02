@@ -7,6 +7,8 @@
 #define MAX_CPUS        8
 #define MPIDR_AFF_MASK  0xff00ffffffUL
 
+struct thread;
+
 struct cpu {
     unsigned id;
     uint64_t mpidr;
@@ -14,6 +16,12 @@ struct cpu {
     uintptr_t stack_top;    /* boot stack for secondaries */
     uint8_t gic_mask;       /* this cpu's bit in gic sgi target lists */
     volatile unsigned long ipi_count;
+
+    /* scheduler state, only touched by this cpu with interrupts off */
+    struct thread *current;
+    struct thread *idle;
+    struct thread *zombie;  /* exited thread to free after the switch */
+    int need_resched;
 };
 
 /* secondary_entry in boot.S loads the stack from here */

@@ -30,6 +30,7 @@ struct thread {
 typedef void (*thread_fn)(void *arg);
 
 void sched_init(void);
+void sched_init_secondary(void);
 struct thread *thread_create(const char *name, thread_fn fn, void *arg);
 struct thread *current_thread(void);
 void thread_yield(void);
