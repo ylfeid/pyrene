@@ -6,6 +6,10 @@
 /*
  * Ticket lock: fair between cpus. Only valid once the mmu is on, since
  * exclusive accesses need normal cacheable memory.
+ *
+ * Interrupts must be off while a lock is held or waited for (use the
+ * _irqsave variants from thread context): a thread preempted while holding
+ * a ticket stalls every cpu queued behind it for a whole timeslice.
  */
 typedef struct {
     uint16_t owner;
