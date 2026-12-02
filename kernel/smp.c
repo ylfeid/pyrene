@@ -110,6 +110,25 @@ void smp_kick_idle_cpu(void)
     }
 }
 
+static void ipi_stop(unsigned intid, void *arg)
+{
+    (void)intid;
+    (void)arg;
+    __asm__ volatile("msr daifset, #0xf" ::: "memory");
+    for (;;)
+        __asm__ volatile("wfe");
+}
+
+/* Halts every other cpu, e.g. so a panic report is not interleaved. */
+void smp_stop_others(void)
+{
+    unsigned self = cpu_id();
+
+    for (unsigned i = 0; i < nr_cpus; i++)
+        if (i != self && cpus[i].online)
+            smp_send_ipi(i, IPI_STOP);
+}
+
 void smp_send_ipi(unsigned cpu, unsigned ipi)
 {
     gic_send_sgi(ipi, cpus[cpu].gic_mask);
@@ -122,6 +141,7 @@ void smp_boot(const struct dt_info *info)
     this_cpu()->gic_mask = gic_cpu_mask();
     irq_register(IPI_PING, ipi_ping, NULL);
     irq_register(IPI_RESCHEDULE, ipi_reschedule, NULL);
+    irq_register(IPI_STOP, ipi_stop, NULL);
 
     for (unsigned i = 0; i < info->ncpus && i < DT_MAX_CPUS && nr_cpus < MAX_CPUS; i++) {
         if (info->cpu_mpidr[i] == self)
