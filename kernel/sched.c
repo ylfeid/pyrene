@@ -8,6 +8,7 @@
 #include "percpu.h"
 #include "pmm.h"
 #include "sched.h"
+#include "smp.h"
 #include "spinlock.h"
 #include "string.h"
 #include "timer.h"
@@ -181,6 +182,7 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg)
     t->state = THREAD_READY;
     list_add_tail(&t->node, &runqueue);
     spin_unlock_irqrestore(&rq_lock, flags);
+    smp_kick_idle_cpu();
     return t;
 }
 
@@ -202,10 +204,11 @@ void thread_sleep(uint64_t ticks)
     local_irq_restore(flags);
 }
 
-static void wake_sleepers(void)
+static int wake_sleepers(void)
 {
     struct list_head *pos, *n;
     uint64_t now = timer_ticks();
+    int woke = 0;
 
     list_for_each_safe(pos, n, &sleepers) {
         struct thread *t = list_entry(pos, struct thread, node);
@@ -214,8 +217,10 @@ static void wake_sleepers(void)
             list_del(&t->node);
             t->state = THREAD_READY;
             list_add_tail(&t->node, &runqueue);
+            woke = 1;
         }
     }
+    return woke;
 }
 
 /* Timer interrupt: charge the running thread and ask for a switch when due. */
@@ -224,9 +229,13 @@ void sched_tick(void)
     struct cpu *cpu = this_cpu();
 
     if (cpu->id == 0) {
+        int woke;
+
         spin_lock(&rq_lock);
-        wake_sleepers();
+        woke = wake_sleepers();
         spin_unlock(&rq_lock);
+        if (woke)
+            smp_kick_idle_cpu();
     }
 
     if (cpu->current == cpu->idle) {
