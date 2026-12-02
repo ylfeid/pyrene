@@ -349,6 +349,8 @@ static void selftest_wakeup(void)
         }
     printk("selftest wakeup: median %lu us, worst %lu us\n",
            lat[WAKEUP_SAMPLES / 2] / 1000, lat[WAKEUP_SAMPLES - 1] / 1000);
+    /* Idle cpus are kicked by ipi; waiting for their tick would take ~10ms. */
+    CHECK(lat[WAKEUP_SAMPLES / 2] < 2000000);
     printk("selftest wakeup: ok\n");
 }
 
