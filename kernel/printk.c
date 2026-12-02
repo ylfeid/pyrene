@@ -126,6 +126,12 @@ void printk_enable_locking(void)
     locking = 1;
 }
 
+/* For panic: a stopped cpu may still own the lock, so stop taking it. */
+void printk_disable_locking(void)
+{
+    locking = 0;
+}
+
 /*
  * Serialise output between cpus. A cpu that faults while printing re-enters
  * without taking the lock again, so its exception report still comes out.
