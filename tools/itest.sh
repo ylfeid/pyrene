@@ -94,8 +94,14 @@ check_backtrace brk selftest_brk kernel_main
 boot "selftest=threads"
 check threads "selftest threads: ok"
 
+boot "selftest=smp"
+check smp "threads ran on 4 of 4 cpus" "selftest smp: ok"
+
+boot "selftest=wakeup"
+check wakeup "selftest wakeup: ok"
+
 boot "selftest=preempt"
-check preempt "selftest preempt: ok"
+check preempt "5 spinners on 4 cpus" "selftest preempt: ok"
 
 boot "selftest=sleep"
 check sleep "selftest sleep: woke in order bca" "selftest sleep: ok"
