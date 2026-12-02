@@ -31,6 +31,7 @@ void secondary_main(void)
     __atomic_store_n(&cpu->online, 1, __ATOMIC_RELEASE);
     __asm__ volatile("sev");
 
+    timer_init_cpu();
     local_irq_enable();
     for (;;)
         wait_for_interrupt();
