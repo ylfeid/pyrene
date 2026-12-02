@@ -167,23 +167,32 @@ static void spin_worker(void *arg)
     s->done = 1;
 }
 
+/*
+ * One more spinner than there are cpus: without preemption the last one
+ * could not start before the others finish.
+ */
 static void selftest_preempt(void)
 {
-    struct spinner spin[2] = { 0 };
+    struct spinner spin[MAX_CPUS + 1] = { 0 };
+    unsigned n = nr_cpus + 1;
     uint64_t end = timer_ticks() + SPIN_TICKS;
+    uint64_t last = 0;
 
-    for (unsigned i = 0; i < 2; i++) {
+    for (unsigned i = 0; i < n; i++) {
         spin[i].end = end;
         CHECK(thread_create("spin", spin_worker, &spin[i]));
     }
-    while (!spin[0].done || !spin[1].done)
-        wait_for_interrupt();
+    for (unsigned i = 0; i < n; i++)
+        while (!spin[i].done)
+            wait_for_interrupt();
 
-    printk("selftest preempt: started at ticks %lu and %lu, ended at %lu\n",
-           spin[0].first_tick, spin[1].first_tick, end);
-    /* Without preemption the second spinner could not start before the first ends. */
-    CHECK(spin[0].loops && spin[1].loops);
-    CHECK(spin[1].first_tick < end);
+    for (unsigned i = 0; i < n; i++) {
+        CHECK(spin[i].loops);
+        last = MAX(last, spin[i].first_tick);
+    }
+    printk("selftest preempt: %u spinners on %u cpus, last started at tick %lu, ended at %lu\n",
+           n, nr_cpus, last, end);
+    CHECK(last < end);
     printk("selftest preempt: ok\n");
 }
 
