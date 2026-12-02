@@ -8,6 +8,7 @@
 #include "percpu.h"
 #include "pmm.h"
 #include "sched.h"
+#include "spinlock.h"
 #include "string.h"
 #include "timer.h"
 
@@ -22,6 +23,7 @@ static struct thread *idle = &boot_thread;
 static struct thread *zombie;
 static LIST_HEAD(runqueue);
 static LIST_HEAD(sleepers);
+static spinlock_t rq_lock = SPINLOCK_INIT;
 static unsigned next_tid = 1;
 static int need_resched;
 
@@ -48,19 +50,27 @@ struct thread *current_thread(void)
     return current;
 }
 
-/* Frees the thread that exited on the way into whoever is running now. */
-static void schedule_tail(void)
+/*
+ * Runs on the thread that was just switched to. The run queue lock taken by
+ * whoever switched away is dropped here, so no other cpu can pick up the
+ * previous thread until its registers are saved. Then the thread that
+ * exited on the way out, if any, is freed.
+ */
+static void finish_switch(void)
 {
-    if (zombie) {
-        pmm_free_pages(zombie->stack, THREAD_STACK_PAGES);
-        pmm_free_page((uintptr_t)zombie);
-        zombie = NULL;
+    struct thread *dead = zombie;
+
+    zombie = NULL;
+    spin_unlock(&rq_lock);
+    if (dead) {
+        pmm_free_pages(dead->stack, THREAD_STACK_PAGES);
+        pmm_free_page((uintptr_t)dead);
     }
 }
 
-void schedule(void)
+/* Picks and switches to the next thread. Interrupts off, rq_lock held. */
+static void __schedule(void)
 {
-    uint64_t flags = local_irq_save();
     struct thread *prev = current, *next;
 
     if (prev->state == THREAD_RUNNING) {
@@ -84,8 +94,16 @@ void schedule(void)
     if (next != prev) {
         current = next;
         cpu_switch_to(&prev->ctx, &next->ctx);
-        schedule_tail();
     }
+    finish_switch();
+}
+
+void schedule(void)
+{
+    uint64_t flags = local_irq_save();
+
+    spin_lock(&rq_lock);
+    __schedule();
     local_irq_restore(flags);
 }
 
@@ -99,15 +117,16 @@ void thread_exit(void)
     local_irq_disable();
     if (current == idle)
         panic("sched: the idle thread cannot exit");
+    spin_lock(&rq_lock);
     current->state = THREAD_DEAD;
-    schedule();
+    __schedule();
     panic("sched: dead thread %s was scheduled", current->name);
 }
 
 /* Called by thread_trampoline on a new thread's first run. */
 void thread_start(thread_fn fn, void *arg)
 {
-    schedule_tail();
+    finish_switch();
     local_irq_enable();
     fn(arg);
     thread_exit();
@@ -137,11 +156,11 @@ struct thread *thread_create(const char *name, thread_fn fn, void *arg)
     t->ctx.lr = (uintptr_t)thread_trampoline;
     t->ctx.sp = stack + THREAD_STACK_SIZE;
 
-    flags = local_irq_save();
+    flags = spin_lock_irqsave(&rq_lock);
     t->tid = next_tid++;
     t->state = THREAD_READY;
     list_add_tail(&t->node, &runqueue);
-    local_irq_restore(flags);
+    spin_unlock_irqrestore(&rq_lock, flags);
     return t;
 }
 
@@ -153,11 +172,12 @@ void thread_sleep(uint64_t ticks)
     if (current == idle)
         panic("sched: the idle thread cannot sleep");
 
-    flags = local_irq_save();
+    /* Hold the lock until switched out so no cpu can wake us half-saved. */
+    flags = spin_lock_irqsave(&rq_lock);
     current->wake_tick = timer_ticks() + ticks;
     current->state = THREAD_BLOCKED;
     list_add_tail(&current->node, &sleepers);
-    schedule();
+    __schedule();
     local_irq_restore(flags);
 }
 
@@ -180,7 +200,9 @@ static void wake_sleepers(void)
 /* Timer interrupt: charge the running thread and ask for a switch when due. */
 void sched_tick(void)
 {
+    spin_lock(&rq_lock);
     wake_sleepers();
+    spin_unlock(&rq_lock);
     if (current == idle) {
         if (!list_empty(&runqueue))
             need_resched = 1;
