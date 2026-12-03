@@ -24,4 +24,5 @@ pte_t *vm_kernel_root(void);
 void mmu_init_secondary(void);
 pte_t *vm_create_user(void);
 void vm_destroy_user(pte_t *root);
+void vm_switch(pte_t *root);
 int vm_user_access_ok(pte_t *root, virt_addr_t va, uint64_t len, int write);

@@ -4,6 +4,7 @@
 #include "kernel.h"
 #include "mmu.h"
 #include "panic.h"
+#include "percpu.h"
 #include "pmm.h"
 #include "printk.h"
 #include "string.h"
@@ -111,6 +112,7 @@ static uint64_t tcr_value(void)
 
 static void mmu_enable(pte_t *root)
 {
+    this_cpu()->active_root = (uintptr_t)root;
     uint64_t sctlr;
 
     write_sysreg(mair_el1, MAIR_VALUE);
@@ -218,6 +220,23 @@ void vm_destroy_user(pte_t *root)
         pmm_free_page((uintptr_t)l2);
     }
     pmm_free_page((uintptr_t)root);
+}
+
+/*
+ * Loads an address space on this cpu. There are no asids yet, so the whole
+ * tlb goes with it.
+ */
+void vm_switch(pte_t *root)
+{
+    struct cpu *cpu = this_cpu();
+
+    if (!root)
+        root = kernel_root;
+    if (cpu->active_root == (uintptr_t)root)
+        return;
+    cpu->active_root = (uintptr_t)root;
+    write_sysreg(ttbr0_el1, (uintptr_t)root);
+    __asm__ volatile("isb\n\ttlbi vmalle1\n\tdsb nsh\n\tisb" ::: "memory");
 }
 
 /* Whether [va, va + len) is user memory that el0 may read, or write. */

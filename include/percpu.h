@@ -23,6 +23,7 @@ struct cpu {
     struct thread *zombie;  /* exited thread to free after the switch */
     int need_resched;
     uint64_t timer_deadline;
+    uintptr_t active_root;  /* translation table loaded in ttbr0_el1 */
 };
 
 /* secondary_entry in boot.S loads the stack from here */
