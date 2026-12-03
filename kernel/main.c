@@ -405,6 +405,27 @@ static void selftest_ufault(void)
     printk("selftest ufault: ok\n");
 }
 
+#define ISOLATE_COPIES  6
+
+/* Several copies of one program at once, on every cpu, at the same addresses. */
+static void selftest_isolate(void)
+{
+    const struct user_program *prog = user_program_find("isolate");
+    struct process *p[ISOLATE_COPIES];
+    size_t before = pmm_nr_free();
+
+    CHECK(prog);
+    for (unsigned i = 0; i < ISOLATE_COPIES; i++) {
+        p[i] = process_spawn("isolate", prog->start, prog->end - prog->start);
+        CHECK(p[i]);
+    }
+    for (unsigned i = 0; i < ISOLATE_COPIES; i++)
+        CHECK(process_wait(p[i]) == 0);
+    wait_for_free_pages(before);
+    CHECK(pmm_nr_free() == before);
+    printk("selftest isolate: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -431,6 +452,8 @@ static void selftest(const char *bootargs)
         selftest_syscalls();
     if (strstr(bootargs, "selftest=ufault"))
         selftest_ufault();
+    if (strstr(bootargs, "selftest=isolate"))
+        selftest_isolate();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
