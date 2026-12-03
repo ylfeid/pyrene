@@ -7,6 +7,7 @@
 #include "percpu.h"
 #include "printk.h"
 #include "sched.h"
+#include "syscall.h"
 #include "sysreg.h"
 #include "trap.h"
 
@@ -134,6 +135,11 @@ void trap_handler(struct trap_frame *tf, unsigned type)
     if (type == 5 || type == 9) {
         irq_handle();
         sched_irq_exit();
+        return;
+    }
+
+    if (type == 8 && ec == ESR_EC_SVC64) {
+        syscall_handle(tf);
         return;
     }
 
