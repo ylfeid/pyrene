@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
+#include <stdint.h>
+#include "irqflags.h"
+#include "kernel.h"
+#include "percpu.h"
+#include "printk.h"
+#include "process.h"
+#include "sched.h"
+#include "string.h"
+#include "syscall.h"
+#include "vm.h"
+
+#define WRITE_CHUNK 256
+
+typedef int64_t (*syscall_fn)(uint64_t a0, uint64_t a1, uint64_t a2);
+
+static int64_t sys_exit(uint64_t code, uint64_t a1, uint64_t a2)
+{
+    (void)a1;
+    (void)a2;
+    process_exit((int)code);
+}
+
+/* Console output for fds 1 and 2, copied through a kernel buffer. */
+static int64_t sys_write(uint64_t fd, uint64_t buf, uint64_t len)
+{
+    char chunk[WRITE_CHUNK + 1];
+    uint64_t done = 0;
+
+    if (fd != 1 && fd != 2)
+        return -EBADF;
+    if (!vm_user_access_ok(current_process()->root, buf, len, 0))
+        return -EFAULT;
+
+    while (done < len) {
+        size_t n = MIN(len - done, (uint64_t)WRITE_CHUNK);
+
+        memcpy(chunk, (const void *)(uintptr_t)(buf + done), n);
+        chunk[n] = '\0';
+        printk("%s", chunk);
+        done += n;
+    }
+    return (int64_t)len;
+}
+
+static int64_t sys_getpid(uint64_t a0, uint64_t a1, uint64_t a2)
+{
+    (void)a0;
+    (void)a1;
+    (void)a2;
+    return current_process()->pid;
+}
+
+static int64_t sys_yield(uint64_t a0, uint64_t a1, uint64_t a2)
+{
+    (void)a0;
+    (void)a1;
+    (void)a2;
+    thread_yield();
+    return 0;
+}
+
+static int64_t sys_sleep(uint64_t ticks, uint64_t a1, uint64_t a2)
+{
+    (void)a1;
+    (void)a2;
+    thread_sleep(ticks);
+    return 0;
+}
+
+static int64_t sys_getcpu(uint64_t a0, uint64_t a1, uint64_t a2)
+{
+    (void)a0;
+    (void)a1;
+    (void)a2;
+    return cpu_id();
+}
+
+static const syscall_fn syscalls[NR_SYSCALLS] = {
+    [SYS_EXIT]   = sys_exit,
+    [SYS_WRITE]  = sys_write,
+    [SYS_GETPID] = sys_getpid,
+    [SYS_YIELD]  = sys_yield,
+    [SYS_SLEEP]  = sys_sleep,
+    [SYS_GETCPU] = sys_getcpu,
+};
+
+/*
+ * Runs with interrupts on so long calls can be preempted, and turns them
+ * off again before the frame is restored: an interrupt between restoring
+ * elr/spsr and the eret would clobber them.
+ */
+void syscall_handle(struct trap_frame *tf)
+{
+    uint64_t nr = tf->x[8];
+
+    local_irq_enable();
+    if (nr < NR_SYSCALLS && syscalls[nr])
+        tf->x[0] = (uint64_t)syscalls[nr](tf->x[0], tf->x[1], tf->x[2]);
+    else
+        tf->x[0] = (uint64_t)-ENOSYS;
+    local_irq_disable();
+}
