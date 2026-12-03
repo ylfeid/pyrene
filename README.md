@@ -10,6 +10,16 @@ Boots on QEMU `virt` (aarch64) on any number of cpus, reads its hardware layout
 from the devicetree, schedules kernel threads on every cpu and runs user
 programs in their own address spaces.
 
+## Running
+
+`make run` boots the kernel in QEMU, `make itest` boots it once per selftest
+and checks the output. Boot arguments go in QEMU's `-append`:
+
+- `init=<program>` picks the first user program (default `hello`). The
+  programs live in `user/` and are built into the kernel image.
+- `selftest=<name>` runs a selftest before init, for example `pmm`, `threads`,
+  `preempt`, `smp`, `user`, `isolate` or `ufault`. See `kernel/main.c`.
+
 ## Milestones
 
 - [x] Boot, early UART console
