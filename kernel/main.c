@@ -466,6 +466,52 @@ static void selftest(const char *bootargs)
         selftest_brk();
 }
 
+/* Copies the value of "key=value" from the bootargs into buf; 0 if found. */
+static int bootarg(const char *bootargs, const char *key, char *buf, size_t len)
+{
+    size_t klen = strlen(key);
+
+    for (const char *p = bootargs; p && *p;) {
+        while (*p == ' ')
+            p++;
+        if (!strncmp(p, key, klen) && p[klen] == '=') {
+            size_t n = 0;
+
+            p += klen + 1;
+            while (p[n] && p[n] != ' ' && n + 1 < len) {
+                buf[n] = p[n];
+                n++;
+            }
+            buf[n] = '\0';
+            return 0;
+        }
+        while (*p && *p != ' ')
+            p++;
+    }
+    return -1;
+}
+
+/* The first user program: init=<name> on the command line, else hello. */
+static void run_init(const char *bootargs)
+{
+    char name[32] = "hello";
+    const struct user_program *prog;
+    struct process *p;
+
+    bootarg(bootargs, "init", name, sizeof(name));
+    prog = user_program_find(name);
+    if (!prog) {
+        printk("init: no program called %s\n", name);
+        return;
+    }
+    p = process_spawn(name, prog->start, prog->end - prog->start);
+    if (!p) {
+        printk("init: could not start %s\n", name);
+        return;
+    }
+    printk("init: %s exited with %d\n", name, process_wait(p));
+}
+
 static void idle(void)
 {
     for (;;)
@@ -552,6 +598,7 @@ void kernel_main(uintptr_t dtb)
     smp_boot(&info);
 
     selftest(info.bootargs);
+    run_init(info.bootargs);
     printk("boot complete\n");
     idle();
 }
