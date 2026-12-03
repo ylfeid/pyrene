@@ -15,6 +15,7 @@ SRCS     := arch/aarch64/boot.S \
 			arch/aarch64/mmu.c \
 			arch/aarch64/psci.c \
 			arch/aarch64/switch.S \
+			arch/aarch64/usermode.S \
             kernel/main.c \
             kernel/printk.c \
 			kernel/panic.c \
