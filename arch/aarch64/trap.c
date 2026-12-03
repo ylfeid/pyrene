@@ -6,6 +6,7 @@
 #include "panic.h"
 #include "percpu.h"
 #include "printk.h"
+#include "process.h"
 #include "sched.h"
 #include "syscall.h"
 #include "sysreg.h"
@@ -124,6 +125,22 @@ void exceptions_init(void)
     __asm__ volatile("isb" ::: "memory");
 }
 
+/* A fault in user space kills the process, not the kernel. */
+static void user_fault(struct trap_frame *tf, unsigned type, uint64_t esr, uint64_t far)
+{
+    struct process *p = current_process();
+    unsigned ec = ESR_EC(esr);
+
+    printk("\n%s[%u]: killed by %s (%s) at pc %p\n", p->name, p->pid,
+           vector_names[type & 15], ec_names[ec] ? ec_names[ec] : "reserved",
+           (void *)tf->elr);
+    if (far_valid(ec))
+        printk("  far: %p\n", (void *)far);
+    if (ec == ESR_EC_IABT_LOW || ec == ESR_EC_DABT_LOW)
+        describe_abort(ec, ESR_ISS(esr));
+    process_exit(EXIT_KILLED);
+}
+
 void trap_handler(struct trap_frame *tf, unsigned type)
 {
     uint64_t esr = read_sysreg(esr_el1);
@@ -142,6 +159,8 @@ void trap_handler(struct trap_frame *tf, unsigned type)
         syscall_handle(tf);
         return;
     }
+    if (type >= 8 && current_process())
+        user_fault(tf, type, esr, far);
 
     printk("\nexception: %s on cpu %u in thread %u (%s)\n", vector_names[type & 15],
            cpu_id(), current_thread()->tid, current_thread()->name);

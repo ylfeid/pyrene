@@ -8,6 +8,9 @@
 /* One unmapped guard page sits between the stack and the end of the slot. */
 #define USER_STACK_TOP      (USER_END - PAGE_SIZE)
 
+/* Exit code of a process killed by the kernel. */
+#define EXIT_KILLED         (-1)
+
 struct process {
     pte_t *root;
     unsigned pid;
