@@ -47,8 +47,12 @@ trap_common:
     stp     x28, x29, [sp, #224]
     str     x30, [sp, #240]
 
+    /* Record the interrupted stack: sp_el0 for traps from el0 (types 8-15). */
     add     x2, sp, #FRAME_SIZE
-    mrs     x3, elr_el1
+    cmp     x0, #8
+    b.lo    1f
+    mrs     x2, sp_el0
+1:  mrs     x3, elr_el1
     mrs     x4, spsr_el1
     stp     x2, x3, [sp, #248]
     str     x4, [sp, #264]
@@ -61,6 +65,13 @@ trap_common:
     ldr     x4, [sp, #264]
     msr     elr_el1, x3
     msr     spsr_el1, x4
+
+    /* Returning to el0t (spsr.M == 0): reload its stack pointer. */
+    tst     x4, #0xf
+    b.ne    2f
+    ldr     x2, [sp, #248]
+    msr     sp_el0, x2
+2:
 
     ldp     x2, x3, [sp, #16]
     ldp     x4, x5, [sp, #32]
