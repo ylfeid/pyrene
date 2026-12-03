@@ -38,7 +38,7 @@ SRCS     := arch/aarch64/boot.S \
 
 OBJS     := $(addprefix build/,$(addsuffix .o,$(basename $(SRCS)))) build/kernel/user_programs.o
 
-USER_PROGS := hello syscalls fault_null fault_kernel fault_wtext fault_xdata fault_udf
+USER_PROGS := hello syscalls isolate fault_null fault_kernel fault_wtext fault_xdata fault_udf
 USER_LIB   := build/user/crt0.o build/user/ulib.o
 USER_ELFS  := $(USER_PROGS:%=build/user/%.elf)
 USER_BINS  := $(USER_PROGS:%=build/user/%.prog)
