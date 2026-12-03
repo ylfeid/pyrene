@@ -182,3 +182,59 @@ void mmu_init_secondary(void)
 {
     mmu_enable(kernel_root);
 }
+
+/* A fresh address space: the kernel's mappings and an empty user slot. */
+pte_t *vm_create_user(void)
+{
+    pte_t *root = table_alloc();
+
+    memcpy(root, kernel_root, PAGE_SIZE);
+    if (root[PT_INDEX(USER_BASE, 1)])
+        panic("mmu: the kernel uses the user slot");
+    return root;
+}
+
+/* Frees every page and table under the user slot, then the root itself. */
+void vm_destroy_user(pte_t *root)
+{
+    pte_t l1 = root[PT_INDEX(USER_BASE, 1)];
+
+    if (l1 & PTE_VALID) {
+        pte_t *l2 = (pte_t *)(uintptr_t)(l1 & PTE_ADDR_MASK);
+
+        for (unsigned i = 0; i < PT_ENTRIES; i++) {
+            pte_t *l3;
+
+            if (!(l2[i] & PTE_VALID))
+                continue;
+            if (!(l2[i] & PTE_TABLE))
+                panic("mmu: unexpected block in a user address space");
+            l3 = (pte_t *)(uintptr_t)(l2[i] & PTE_ADDR_MASK);
+            for (unsigned j = 0; j < PT_ENTRIES; j++)
+                if (l3[j] & PTE_VALID)
+                    pmm_free_page(l3[j] & PTE_ADDR_MASK);
+            pmm_free_page((uintptr_t)l3);
+        }
+        pmm_free_page((uintptr_t)l2);
+    }
+    pmm_free_page((uintptr_t)root);
+}
+
+/* Whether [va, va + len) is user memory that el0 may read, or write. */
+int vm_user_access_ok(pte_t *root, virt_addr_t va, uint64_t len, int write)
+{
+    virt_addr_t end = va + len;
+
+    if (end < va || va < USER_BASE || end > USER_END)
+        return 0;
+    for (virt_addr_t p = ALIGN_DOWN(va, PAGE_SIZE); p < end; p += PAGE_SIZE) {
+        unsigned level;
+        pte_t *pte = vm_walk(root, p, &level);
+
+        if (!pte || !(*pte & PTE_AP_EL0))
+            return 0;
+        if (write && (*pte & PTE_AP_MASK) != PTE_AP_USER_RW)
+            return 0;
+    }
+    return 1;
+}
