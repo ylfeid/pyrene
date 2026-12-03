@@ -9,6 +9,8 @@
 #define THREAD_STACK_SIZE   (THREAD_STACK_PAGES * PAGE_SIZE)
 #define SCHED_SLICE_TICKS   5
 
+struct process;
+
 enum thread_state {
     THREAD_RUNNING,
     THREAD_READY,
@@ -25,6 +27,7 @@ struct thread {
     uintptr_t stack;        /* lowest address of the stack, 0 for the boot thread */
     unsigned slice;         /* ticks left before preemption */
     uint64_t wake_tick;     /* while sleeping */
+    struct process *proc;   /* user process this thread runs, or NULL */
 };
 
 typedef void (*thread_fn)(void *arg);

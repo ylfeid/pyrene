@@ -9,6 +9,7 @@
 #include "pmm.h"
 #include "sched.h"
 #include "smp.h"
+#include "process.h"
 #include "spinlock.h"
 #include "string.h"
 #include "timer.h"
@@ -111,6 +112,8 @@ static void __schedule(void)
     cpu->need_resched = 0;
     if (next != prev) {
         cpu->current = next;
+        /* Kernel code is mapped in every address space, so this is safe here. */
+        vm_switch(next->proc ? next->proc->root : NULL);
         cpu_switch_to(&prev->ctx, &next->ctx);
     }
     finish_switch();
