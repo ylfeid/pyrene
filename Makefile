@@ -27,6 +27,7 @@ SRCS     := arch/aarch64/boot.S \
             kernel/elf.c \
             kernel/process.c \
             kernel/syscall.c \
+            kernel/programs.c \
             lib/fdt.c \
             lib/string.c \
             lib/bitmap.c \
@@ -35,7 +36,12 @@ SRCS     := arch/aarch64/boot.S \
             drivers/serial/pl011.c \
             drivers/timer/arm_timer.c
 
-OBJS     := $(addprefix build/,$(addsuffix .o,$(basename $(SRCS))))
+OBJS     := $(addprefix build/,$(addsuffix .o,$(basename $(SRCS)))) build/kernel/user_programs.o
+
+USER_PROGS := hello
+USER_LIB   := build/user/crt0.o build/user/ulib.o
+USER_ELFS  := $(USER_PROGS:%=build/user/%.elf)
+USER_BINS  := $(USER_PROGS:%=build/user/%.prog)
 LDSCRIPT := arch/aarch64/linker.ld
 
 QEMU     := qemu-system-aarch64 -machine virt -cpu cortex-a53 -smp 4 -m 512M -nographic
@@ -47,6 +53,21 @@ build/Image: build/kernel.elf
 
 build/kernel.elf: $(OBJS) $(LDSCRIPT)
 	$(LD) -T $(LDSCRIPT) -o $@ $(OBJS)
+
+build/user/%.elf: build/user/%.o $(USER_LIB) user/linker.ld
+	$(LD) -T user/linker.ld -z max-page-size=4096 -o $@ $(USER_LIB) $<
+
+# What gets embedded: the program without symbols or debug info.
+build/user/%.prog: build/user/%.elf
+	$(OBJCOPY) --strip-all $< $@
+
+build/user_programs.inc: Makefile
+	@mkdir -p build
+	@printf 'program %s\n' $(USER_PROGS) > $@
+
+build/kernel/user_programs.o: kernel/user_programs.S build/user_programs.inc $(USER_BINS)
+	@mkdir -p $(dir $@)
+	$(CC) $(ASFLAGS) -Ibuild -c $< -o $@
 
 build/%.o: %.c
 	@mkdir -p $(dir $@)
@@ -70,7 +91,8 @@ dumpdtb:
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(USER_LIB:.o=.d) $(USER_PROGS:%=build/user/%.d)
 
+.SECONDARY: $(USER_LIB) $(USER_PROGS:%=build/user/%.o) $(USER_ELFS)
 .PHONY: all run dumpdtb clean
 .PHONY: all run itest dumpdtb clean
