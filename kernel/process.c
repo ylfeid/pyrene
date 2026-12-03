@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <stddef.h>
+#include <stdint.h>
+#include "elf.h"
+#include "irqflags.h"
+#include "mmu.h"
+#include "panic.h"
+#include "pmm.h"
+#include "printk.h"
+#include "process.h"
+#include "sched.h"
+#include "string.h"
+#include "vm.h"
+
+void enter_user(uintptr_t entry, uintptr_t user_sp, uintptr_t kstack_top)
+    __attribute__((noreturn));
+
+static unsigned next_pid = 1;
+
+struct process *current_process(void)
+{
+    return current_thread()->proc;
+}
+
+/* Body of a process's thread: adopt its address space and drop to el0. */
+static void user_thread(void *arg)
+{
+    struct process *p = arg;
+    struct thread *t = current_thread();
+
+    local_irq_disable();
+    t->proc = p;
+    vm_switch(p->root);
+    enter_user(p->entry, USER_STACK_TOP, t->stack + THREAD_STACK_SIZE);
+}
+
+static int map_stack(pte_t *root)
+{
+    for (unsigned i = 1; i <= USER_STACK_PAGES; i++) {
+        phys_addr_t pa = pmm_alloc_page();
+
+        if (!pa)
+            return -1;
+        memset((void *)(uintptr_t)pa, 0, PAGE_SIZE);
+        vm_map(root, USER_STACK_TOP - i * PAGE_SIZE, pa, PAGE_SIZE, PROT_USER_RW);
+    }
+    return 0;
+}
+
+/* Creates a process from an elf image and starts its first thread. */
+struct process *process_spawn(const char *name, const void *elf, size_t size)
+{
+    phys_addr_t page = pmm_alloc_page();
+    struct process *p;
+
+    if (!page)
+        return NULL;
+    p = (struct process *)(uintptr_t)page;
+    memset(p, 0, sizeof(*p));
+    p->name = name;
+    p->pid = __atomic_fetch_add(&next_pid, 1, __ATOMIC_RELAXED);
+    p->root = vm_create_user();
+
+    if (elf_load(p->root, elf, size, &p->entry) || map_stack(p->root) ||
+        !thread_create(name, user_thread, p)) {
+        vm_destroy_user(p->root);
+        pmm_free_page(page);
+        return NULL;
+    }
+    return p;
+}
+
+/*
+ * Ends the calling process: its address space is torn down here, and its
+ * kernel thread exits. The struct stays until process_wait collects it.
+ */
+void process_exit(int code)
+{
+    struct thread *t = current_thread();
+    struct process *p = t->proc;
+
+    if (!p)
+        panic("process_exit from kernel thread %s", t->name);
+
+    local_irq_disable();
+    t->proc = NULL;
+    vm_switch(NULL);
+    vm_destroy_user(p->root);
+    p->root = NULL;
+    p->exit_code = code;
+    __atomic_store_n(&p->exited, 1, __ATOMIC_RELEASE);
+    thread_exit();
+}
+
+/* Waits for a process to exit, frees it and returns its exit code. */
+int process_wait(struct process *p)
+{
+    int code;
+
+    while (!__atomic_load_n(&p->exited, __ATOMIC_ACQUIRE))
+        wait_for_interrupt();
+    code = p->exit_code;
+    pmm_free_page((uintptr_t)p);
+    return code;
+}
