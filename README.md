@@ -13,7 +13,8 @@ programs in their own address spaces.
 ## Running
 
 `make run` boots the kernel in QEMU, `make itest` boots it once per selftest
-and checks the output. Boot arguments go in QEMU's `-append`:
+and checks the output. Boot arguments go in `APPEND`, as in
+`make run APPEND="init=syscalls"`:
 
 - `init=<program>` picks the first user program (default `hello`). The
   programs live in `user/` and are built into the kernel image.

@@ -78,7 +78,7 @@ build/%.o: %.S
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 run: build/Image
-	$(QEMU) -kernel $<
+	$(QEMU) -kernel $< -append "$(APPEND)"
 
 itest: build/Image
 	@LLVM=$(LLVM) sh tools/itest.sh
