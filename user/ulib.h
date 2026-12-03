@@ -34,3 +34,5 @@ static inline long getcpu(void)      { return syscall3(SYS_GETCPU, 0, 0, 0); }
 size_t strlen(const char *s);
 void puts(const char *s);
 void putnum(long v);
+size_t numtostr(long v, char *out);
+char *strappend(char *dst, const char *s);

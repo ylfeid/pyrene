@@ -15,11 +15,13 @@ void puts(const char *s)
     write(1, s, strlen(s));
 }
 
-void putnum(long v)
+/* Writes v in decimal at out, without a terminator; returns the length. */
+size_t numtostr(long v, char *out)
 {
     char buf[24];
     int i = sizeof(buf);
     unsigned long u = v < 0 ? -(unsigned long)v : (unsigned long)v;
+    size_t n;
 
     do {
         buf[--i] = '0' + u % 10;
@@ -27,5 +29,24 @@ void putnum(long v)
     } while (u);
     if (v < 0)
         buf[--i] = '-';
-    write(1, buf + i, sizeof(buf) - i);
+    n = sizeof(buf) - i;
+    for (size_t k = 0; k < n; k++)
+        out[k] = buf[i + k];
+    return n;
+}
+
+/* Appends s to the string at dst; returns the new end. */
+char *strappend(char *dst, const char *s)
+{
+    while (*s)
+        *dst++ = *s++;
+    *dst = '\0';
+    return dst;
+}
+
+void putnum(long v)
+{
+    char buf[24];
+
+    write(1, buf, numtostr(v, buf));
 }
