@@ -394,6 +394,7 @@ static void selftest_ufault(void)
 {
     static const char *const progs[] = {
         "fault_null", "fault_kernel", "fault_wtext", "fault_xdata", "fault_udf",
+        "fault_stack",
     };
     size_t before = pmm_nr_free();
 
