@@ -34,7 +34,27 @@ check() {
 boot ""
 check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)" \
     "mmu: *on" "gic: *dist 0x0000000008000000" "timer: *virtual, irq 27" "100 Hz tick" \
-    "psci: *hvc, version" "smp: *4 cpus online" "boot complete"
+    "psci: *hvc, version" "smp: *4 cpus online" \
+    "hello from user space, pid 1" "init: hello exited with 42" "boot complete"
+
+boot "selftest=user"
+check user "selftest user: hello exited with 42" "selftest user: ok"
+
+boot "selftest=syscalls init=nope"
+check syscalls "syscalls: ok so far" "selftest syscalls: 0 failures" "selftest syscalls: ok" \
+    "init: no program called nope"
+
+boot "selftest=ufault"
+check ufault "fault_null\[1\]: killed" "translation fault, level 2, read" \
+    "fault_kernel\[2\]: killed" "fault_wtext\[3\]: killed" "fault_xdata\[4\]: killed" \
+    "fault_udf\[5\]: killed by sync (el0 64) (unknown reason)" "fault_stack\[6\]: killed" \
+    "selftest ufault: ok"
+
+boot "selftest=isolate"
+check isolate "isolate: pid 6 ran on cpu mask" "selftest isolate: ok"
+
+boot "init=fault_null"
+check init-fault "init: fault_null exited with -1" "boot complete"
 
 boot "selftest=ipi"
 check ipi "cpu 1 answered" "cpu 2 answered" "cpu 3 answered" "selftest ipi: ok"
