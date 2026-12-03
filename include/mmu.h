@@ -48,6 +48,18 @@
 #define PROT_NORMAL_RX  (PTE_ATTRINDX(MT_NORMAL) | PTE_SH_INNER | PTE_AF | PTE_AP_RO | PTE_UXN)
 #define PROT_DEVICE     (PTE_ATTRINDX(MT_DEVICE_nGnRE) | PTE_AF | PTE_AP_RW | PTE_PXN | PTE_UXN)
 
+/*
+ * User mappings: reachable from el0, never executable at el1, and not
+ * global, so they belong to the address space that is loaded.
+ */
+#define PTE_AP_USER_RW  (PTE_AP_RW | PTE_AP_EL0)
+#define PTE_AP_USER_RO  (PTE_AP_RO | PTE_AP_EL0)
+#define PROT_USER_BASE  (PTE_ATTRINDX(MT_NORMAL) | PTE_SH_INNER | PTE_AF | PTE_NG | PTE_PXN)
+#define PROT_USER_RW    (PROT_USER_BASE | PTE_AP_USER_RW | PTE_UXN)
+#define PROT_USER_RO    (PROT_USER_BASE | PTE_AP_USER_RO | PTE_UXN)
+#define PROT_USER_RX    (PROT_USER_BASE | PTE_AP_USER_RO)
+#define PTE_AP_MASK     (3UL << 6)
+
 /* TCR_EL1 */
 #define TCR_T0SZ(bits)      (64UL - (bits))
 #define TCR_IRGN0_WBWA      (1UL << 8)
