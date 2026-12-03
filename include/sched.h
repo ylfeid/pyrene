@@ -22,9 +22,9 @@ struct thread {
     enum thread_state state;
     unsigned tid;
     const char *name;
-    uintptr_t stack;
+    uintptr_t stack;        /* lowest address of the stack, 0 for the boot thread */
     unsigned slice;         /* ticks left before preemption */
-    uint64_t wake_tick;     /* while sleeping */        /* lowest address of the stack, 0 for the boot thread */
+    uint64_t wake_tick;     /* while sleeping */
 };
 
 typedef void (*thread_fn)(void *arg);
