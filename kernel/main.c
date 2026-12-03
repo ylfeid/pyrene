@@ -380,6 +380,30 @@ static void selftest_user(void)
     printk("selftest user: ok\n");
 }
 
+static void selftest_syscalls(void)
+{
+    int code = run_user("syscalls");
+
+    printk("selftest syscalls: %d failures\n", code);
+    CHECK(code == 0);
+    printk("selftest syscalls: ok\n");
+}
+
+/* Each program faults on purpose: it must die, and the kernel must not. */
+static void selftest_ufault(void)
+{
+    static const char *const progs[] = {
+        "fault_null", "fault_kernel", "fault_wtext", "fault_xdata", "fault_udf",
+    };
+    size_t before = pmm_nr_free();
+
+    for (unsigned i = 0; i < ARRAY_SIZE(progs); i++)
+        CHECK(run_user(progs[i]) == EXIT_KILLED);
+    wait_for_free_pages(before);
+    CHECK(pmm_nr_free() == before);
+    printk("selftest ufault: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -402,6 +426,10 @@ static void selftest(const char *bootargs)
         selftest_wakeup();
     if (strstr(bootargs, "selftest=user"))
         selftest_user();
+    if (strstr(bootargs, "selftest=syscalls"))
+        selftest_syscalls();
+    if (strstr(bootargs, "selftest=ufault"))
+        selftest_ufault();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
