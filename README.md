@@ -26,6 +26,9 @@ Early bring-up. Boots on QEMU `virt` (aarch64), reads its hardware layout from t
   - [x] Secondary cpu bring-up via PSCI
   - [x] Spinlocks, per-cpu data, IPIs
   - [x] Scheduling on every cpu
-- [ ] Userspace
+- [x] Userspace
+  - [x] Per-process address spaces and an ELF loader
+  - [x] Syscalls: exit, write, getpid, yield, sleep, getcpu
+  - [x] User faults kill the process, not the kernel
 - [ ] virtio and networking
 - [ ] Raspberry Pi 4
