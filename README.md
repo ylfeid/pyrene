@@ -6,7 +6,9 @@ Written from scratch in C for aarch64 and riscv64.
 
 ## Status
 
-Early bring-up. Boots on QEMU `virt` (aarch64), reads its hardware layout from the devicetree.
+Boots on QEMU `virt` (aarch64) on any number of cpus, reads its hardware layout
+from the devicetree, schedules kernel threads on every cpu and runs user
+programs in their own address spaces.
 
 ## Milestones
 
