@@ -9,12 +9,14 @@
 #include "pl011.h"
 #include "pmm.h"
 #include "printk.h"
+#include "process.h"
 #include "psci.h"
 #include "sched.h"
 #include "smp.h"
 #include "spinlock.h"
 #include "string.h"
 #include "trap.h"
+#include "user_programs.h"
 #include "vm.h"
 #include "sysreg.h"
 #include "timer.h"
@@ -354,6 +356,30 @@ static void selftest_wakeup(void)
     printk("selftest wakeup: ok\n");
 }
 
+/* Runs an embedded user program to completion and returns its exit code. */
+static int run_user(const char *name)
+{
+    const struct user_program *prog = user_program_find(name);
+    struct process *p;
+
+    CHECK(prog);
+    p = process_spawn(name, prog->start, prog->end - prog->start);
+    CHECK(p);
+    return process_wait(p);
+}
+
+static void selftest_user(void)
+{
+    size_t before = pmm_nr_free();
+    int code = run_user("hello");
+
+    printk("selftest user: hello exited with %d\n", code);
+    CHECK(code == 42);
+    wait_for_free_pages(before);
+    CHECK(pmm_nr_free() == before);
+    printk("selftest user: ok\n");
+}
+
 static void selftest(const char *bootargs)
 {
     if (!bootargs)
@@ -374,6 +400,8 @@ static void selftest(const char *bootargs)
         selftest_smp();
     if (strstr(bootargs, "selftest=wakeup"))
         selftest_wakeup();
+    if (strstr(bootargs, "selftest=user"))
+        selftest_user();
     if (strstr(bootargs, "selftest=wx"))
         selftest_wx();
     if (strstr(bootargs, "selftest=nx"))
