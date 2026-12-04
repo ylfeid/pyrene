@@ -18,6 +18,8 @@ and checks the output. Boot arguments go in `APPEND`, as in
 
 - `init=<program>` picks the first user program (default `hello`). The
   programs live in `user/` and are built into the kernel image.
+  `make run APPEND=init=sh` starts a small interactive shell that runs them
+  by name.
 - `selftest=<name>` runs a selftest before init, for example `pmm`, `threads`,
   `preempt`, `smp`, `user`, `isolate` or `ufault`. See `kernel/main.c`.
 
@@ -41,7 +43,8 @@ and checks the output. Boot arguments go in `APPEND`, as in
   - [x] Scheduling on every cpu
 - [x] Userspace
   - [x] Per-process address spaces and an ELF loader
-  - [x] Syscalls: exit, write, getpid, yield, sleep, getcpu
+  - [x] Syscalls: exit, write, read, getpid, yield, sleep, getcpu, spawn, wait
+  - [x] Console input and a tiny shell
   - [x] User faults kill the process, not the kernel
 - [ ] virtio and networking
 - [ ] Raspberry Pi 4
