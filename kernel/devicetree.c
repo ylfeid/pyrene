@@ -51,6 +51,15 @@ static int on_node(void *arg, const struct fdt_node *node)
     return 0;
 }
 
+/* A gic interrupt specifier is <type number flags>: type 0 is an spi, 1 a ppi. */
+static unsigned gic_intid(const uint8_t *spec)
+{
+    uint64_t type = fdt_read_cells(spec, 1);
+    uint64_t num = fdt_read_cells(spec + 4, 1);
+
+    return (unsigned)(type == 1 ? 16 + num : 32 + num);
+}
+
 static int on_prop(void *arg, const struct fdt_node *node, const char *name,
                    const void *data, uint32_t len)
 {
@@ -126,12 +135,8 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
      * The architected timer lists four PPIs: secure physical, non-secure
      * physical, virtual and hypervisor. Each is <type number flags>.
      */
-    if (st->is_timer && st->irqs && st->irqs_len >= 3 * 12 && !info->timer_irq) {
-        const uint8_t *virt = st->irqs + 2 * 12;
-
-        if (fdt_read_cells(virt, 1) == 1)
-            info->timer_irq = 16 + fdt_read_cells(virt + 4, 1);
-    }
+    if (st->is_timer && st->irqs && st->irqs_len >= 3 * 12 && !info->timer_irq)
+        info->timer_irq = gic_intid(st->irqs + 2 * 12);
     return 0;
 }
 
