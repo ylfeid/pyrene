@@ -10,6 +10,7 @@
 #include "sched.h"
 #include "string.h"
 #include "syscall.h"
+#include "user_programs.h"
 #include "vm.h"
 
 #define WRITE_CHUNK 256
@@ -94,6 +95,43 @@ static int64_t sys_read(uint64_t fd, uint64_t buf, uint64_t len)
     return (int64_t)n;
 }
 
+#define NAME_MAX    32
+
+/* Starts an embedded program by name and returns its pid. */
+static int64_t sys_spawn(uint64_t name, uint64_t len, uint64_t a2)
+{
+    char kname[NAME_MAX];
+    const struct user_program *prog;
+    struct process *p;
+
+    (void)a2;
+    if (!len || len >= NAME_MAX)
+        return -EINVAL;
+    if (!vm_user_access_ok(current_process()->root, name, len, 0))
+        return -EFAULT;
+    memcpy(kname, (const void *)(uintptr_t)name, len);
+    kname[len] = '\0';
+
+    prog = user_program_find(kname);
+    if (!prog)
+        return -ENOENT;
+    /* The table entry's name lives in the kernel image, unlike kname. */
+    p = process_spawn(prog->name, prog->start, prog->end - prog->start);
+    return p ? (int64_t)p->pid : -EINVAL;
+}
+
+/* Waits for a child to exit and returns its exit code. */
+static int64_t sys_wait(uint64_t pid, uint64_t a1, uint64_t a2)
+{
+    struct process *child = process_find_child(current_process()->pid, (unsigned)pid);
+
+    (void)a1;
+    (void)a2;
+    if (!child)
+        return -ECHILD;
+    return process_wait(child);
+}
+
 static const syscall_fn syscalls[NR_SYSCALLS] = {
     [SYS_EXIT]   = sys_exit,
     [SYS_WRITE]  = sys_write,
@@ -102,6 +140,8 @@ static const syscall_fn syscalls[NR_SYSCALLS] = {
     [SYS_SLEEP]  = sys_sleep,
     [SYS_GETCPU] = sys_getcpu,
     [SYS_READ]   = sys_read,
+    [SYS_SPAWN]  = sys_spawn,
+    [SYS_WAIT]   = sys_wait,
 };
 
 /*
