@@ -12,7 +12,8 @@
 #define SYS_YIELD       3
 #define SYS_SLEEP       4
 #define SYS_GETCPU      5
-#define NR_SYSCALLS     6
+#define SYS_READ        6
+#define NR_SYSCALLS     7
 
 #define EBADF           9
 #define EFAULT          14

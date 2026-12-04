@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <stddef.h>
 #include <stdint.h>
+#include "console.h"
 #include "irqflags.h"
 #include "kernel.h"
 #include "percpu.h"
@@ -77,6 +78,22 @@ static int64_t sys_getcpu(uint64_t a0, uint64_t a1, uint64_t a2)
     return cpu_id();
 }
 
+/* Console input for fd 0: blocks for a line, returns at most one line. */
+static int64_t sys_read(uint64_t fd, uint64_t buf, uint64_t len)
+{
+    char chunk[WRITE_CHUNK];
+    size_t n;
+
+    if (fd != 0)
+        return -EBADF;
+    if (!vm_user_access_ok(current_process()->root, buf, len, 1))
+        return -EFAULT;
+
+    n = console_read(chunk, MIN(len, (uint64_t)sizeof(chunk)));
+    memcpy((void *)(uintptr_t)buf, chunk, n);
+    return (int64_t)n;
+}
+
 static const syscall_fn syscalls[NR_SYSCALLS] = {
     [SYS_EXIT]   = sys_exit,
     [SYS_WRITE]  = sys_write,
@@ -84,6 +101,7 @@ static const syscall_fn syscalls[NR_SYSCALLS] = {
     [SYS_YIELD]  = sys_yield,
     [SYS_SLEEP]  = sys_sleep,
     [SYS_GETCPU] = sys_getcpu,
+    [SYS_READ]   = sys_read,
 };
 
 /*
