@@ -26,12 +26,24 @@ static inline long write(int fd, const void *buf, size_t len)
     return syscall3(SYS_WRITE, fd, (long)buf, (long)len);
 }
 
+static inline long read(int fd, void *buf, size_t len)
+{
+    return syscall3(SYS_READ, fd, (long)buf, (long)len);
+}
+
+static inline long spawn(const char *name, size_t len)
+{
+    return syscall3(SYS_SPAWN, (long)name, (long)len, 0);
+}
+
+static inline long wait(long pid)    { return syscall3(SYS_WAIT, pid, 0, 0); }
 static inline long getpid(void)      { return syscall3(SYS_GETPID, 0, 0, 0); }
 static inline long yield(void)       { return syscall3(SYS_YIELD, 0, 0, 0); }
 static inline long sleep(long ticks) { return syscall3(SYS_SLEEP, ticks, 0, 0); }
 static inline long getcpu(void)      { return syscall3(SYS_GETCPU, 0, 0, 0); }
 
 size_t strlen(const char *s);
+int strcmp(const char *a, const char *b);
 void puts(const char *s);
 void putnum(long v);
 size_t numtostr(long v, char *out);
