@@ -67,6 +67,16 @@ struct thread *current_thread(void)
     return this_cpu()->current;
 }
 
+/* The idle threads must never block: they run when nothing else can. */
+int thread_is_idle(void)
+{
+    uint64_t flags = local_irq_save();
+    int idle = this_cpu()->current == this_cpu()->idle;
+
+    local_irq_restore(flags);
+    return idle;
+}
+
 /*
  * Runs on the thread that was just switched to. The run queue lock taken by
  * whoever switched away is dropped here, so no other cpu can pick up the

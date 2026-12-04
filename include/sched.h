@@ -48,6 +48,7 @@ void thread_exit(void) __attribute__((noreturn));
 void thread_sleep(uint64_t ticks);
 void wait_until(struct waitqueue *wq, int (*cond)(void *arg), void *arg);
 void wake_all(struct waitqueue *wq);
+int thread_is_idle(void);
 void schedule(void);
 void thread_start(thread_fn fn, void *arg);
 void sched_tick(void);
