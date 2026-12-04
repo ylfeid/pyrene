@@ -32,7 +32,7 @@ check() {
 }
 
 boot ""
-check boot "pyrene booting" "pl011 @ 0x0000000009000000" "cpus: *4" "(512 MiB)" \
+check boot "pyrene booting" "pl011 @ 0x0000000009000000, irq 33" "cpus: *4" "(512 MiB)" \
     "mmu: *on" "gic: *dist 0x0000000008000000" "timer: *virtual, irq 27" "100 Hz tick" \
     "psci: *hvc, version" "smp: *4 cpus online" \
     "hello from user space, pid 1" "init: hello exited with 42" "boot complete"

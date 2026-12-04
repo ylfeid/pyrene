@@ -120,6 +120,10 @@ static int on_prop(void *arg, const struct fdt_node *node, const char *name,
         info->has_uart = 1;
     }
 
+    if (st->is_uart && st->irqs && st->irqs_len >= 12 && st->have_reg &&
+        info->has_uart && info->uart_base == st->reg_base && !info->uart_irq)
+        info->uart_irq = gic_intid(st->irqs);
+
     if (st->is_gic && st->reg && !info->has_gic) {
         unsigned a = node->parent_addr_cells;
         unsigned sc = node->parent_size_cells;

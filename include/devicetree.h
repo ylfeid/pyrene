@@ -27,6 +27,7 @@ struct dt_info {
     enum psci_conduit psci;
     int has_uart;
     uint64_t uart_base;
+    unsigned uart_irq;      /* 0 if the devicetree gives none */
     int has_gic;
     uint64_t gic_dist;
     uint64_t gic_cpu;

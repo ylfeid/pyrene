@@ -539,7 +539,8 @@ void kernel_main(uintptr_t dtb)
     if (info.has_uart)
         pl011_init(info.uart_base);
 
-    printk("  console:         pl011 @ %p\n", (void *)(uintptr_t)info.uart_base);
+    printk("  console:         pl011 @ %p, irq %u\n", (void *)(uintptr_t)info.uart_base,
+           info.uart_irq);
 
     if (info.has_gic)
         printk("  gic:             dist %p, cpu %p\n",
