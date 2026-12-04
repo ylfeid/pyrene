@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <stdint.h>
+#include "console.h"
 #include "devicetree.h"
 #include "gic.h"
 #include "irqflags.h"
@@ -594,6 +595,8 @@ void kernel_main(uintptr_t dtb)
     sched_init();
     gic_init(info.gic_dist, info.gic_cpu);
     timer_init(info.timer_irq);
+    if (info.uart_irq)
+        console_init_input(info.uart_irq);
     printk("  timer:           %lu Hz counter, %u Hz tick\n", timer_freq(), HZ);
     local_irq_enable();
     smp_boot(&info);
