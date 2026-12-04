@@ -9,6 +9,7 @@
 #include "printk.h"
 #include "process.h"
 #include "sched.h"
+#include "spinlock.h"
 #include "string.h"
 #include "vm.h"
 
@@ -16,6 +17,8 @@ void enter_user(uintptr_t entry, uintptr_t user_sp, uintptr_t kstack_top)
     __attribute__((noreturn));
 
 static unsigned next_pid = 1;
+static spinlock_t table_lock = SPINLOCK_INIT;
+static LIST_HEAD(table);
 
 struct process *current_process(void)
 {
@@ -59,6 +62,7 @@ struct process *process_spawn(const char *name, const void *elf, size_t size)
     memset(p, 0, sizeof(*p));
     p->name = name;
     p->pid = __atomic_fetch_add(&next_pid, 1, __ATOMIC_RELAXED);
+    p->parent = current_process() ? current_process()->pid : 0;
     p->root = vm_create_user();
 
     if (elf_load(p->root, elf, size, &p->entry) || map_stack(p->root) ||
@@ -67,6 +71,10 @@ struct process *process_spawn(const char *name, const void *elf, size_t size)
         pmm_free_page(page);
         return NULL;
     }
+
+    uint64_t flags = spin_lock_irqsave(&table_lock);
+    list_add_tail(&p->node, &table);
+    spin_unlock_irqrestore(&table_lock, flags);
     return p;
 }
 
@@ -100,6 +108,29 @@ int process_wait(struct process *p)
     while (!__atomic_load_n(&p->exited, __ATOMIC_ACQUIRE))
         wait_for_interrupt();
     code = p->exit_code;
+
+    uint64_t flags = spin_lock_irqsave(&table_lock);
+    list_del(&p->node);
+    spin_unlock_irqrestore(&table_lock, flags);
     pmm_free_page((uintptr_t)p);
     return code;
+}
+
+/* Looks up a process that parent spawned and nobody has waited for yet. */
+struct process *process_find_child(unsigned parent, unsigned pid)
+{
+    struct list_head *pos, *n;
+    struct process *found = NULL;
+    uint64_t flags = spin_lock_irqsave(&table_lock);
+
+    list_for_each_safe(pos, n, &table) {
+        struct process *p = list_entry(pos, struct process, node);
+
+        if (p->pid == pid && p->parent == parent) {
+            found = p;
+            break;
+        }
+    }
+    spin_unlock_irqrestore(&table_lock, flags);
+    return found;
 }
