@@ -207,6 +207,50 @@ void thread_sleep(uint64_t ticks)
     local_irq_restore(flags);
 }
 
+/*
+ * Blocks until cond(arg) holds. The condition is checked under the run
+ * queue lock, and the thread stays on the queue until it is switched out,
+ * so a wake_all that follows a change to the condition can never be lost.
+ * Wakers must make the condition true before calling wake_all.
+ */
+void wait_until(struct waitqueue *wq, int (*cond)(void *arg), void *arg)
+{
+    for (;;) {
+        uint64_t flags = spin_lock_irqsave(&rq_lock);
+        struct thread *self = current_thread();
+
+        if (cond(arg)) {
+            spin_unlock_irqrestore(&rq_lock, flags);
+            return;
+        }
+        if (self == this_cpu()->idle)
+            panic("sched: the idle thread cannot wait");
+        self->state = THREAD_BLOCKED;
+        list_add_tail(&self->node, &wq->threads);
+        __schedule();
+        local_irq_restore(flags);
+    }
+}
+
+/* Makes every thread waiting on the queue runnable again. */
+void wake_all(struct waitqueue *wq)
+{
+    struct list_head *pos, *n;
+    uint64_t flags = spin_lock_irqsave(&rq_lock);
+    int woke = !list_empty(&wq->threads);
+
+    list_for_each_safe(pos, n, &wq->threads) {
+        struct thread *t = list_entry(pos, struct thread, node);
+
+        list_del(&t->node);
+        t->state = THREAD_READY;
+        list_add_tail(&t->node, &runqueue);
+    }
+    spin_unlock_irqrestore(&rq_lock, flags);
+    if (woke)
+        smp_kick_idle_cpu();
+}
+
 static int wake_sleepers(void)
 {
     struct list_head *pos, *n;

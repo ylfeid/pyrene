@@ -32,6 +32,13 @@ struct thread {
 
 typedef void (*thread_fn)(void *arg);
 
+/* Threads blocked until someone calls wake_all on the queue. */
+struct waitqueue {
+    struct list_head threads;
+};
+
+#define WAITQUEUE_INIT(name)    { LIST_HEAD_INIT((name).threads) }
+
 void sched_init(void);
 void sched_init_secondary(void);
 struct thread *thread_create(const char *name, thread_fn fn, void *arg);
@@ -39,6 +46,8 @@ struct thread *current_thread(void);
 void thread_yield(void);
 void thread_exit(void) __attribute__((noreturn));
 void thread_sleep(uint64_t ticks);
+void wait_until(struct waitqueue *wq, int (*cond)(void *arg), void *arg);
+void wake_all(struct waitqueue *wq);
 void schedule(void);
 void thread_start(thread_fn fn, void *arg);
 void sched_tick(void);
