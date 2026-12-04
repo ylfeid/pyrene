@@ -4,9 +4,16 @@ out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 symbolizer=${LLVM:+$LLVM/}llvm-symbolizer
 
+# boot <bootargs> [keystrokes]: keystrokes are typed once the kernel is up.
+QEMU="qemu-system-aarch64 -machine virt -cpu cortex-a53 -smp 4 -m 512M -nographic -kernel build/Image"
+
 boot() {
-    qemu-system-aarch64 -machine virt -cpu cortex-a53 -smp 4 -m 512M \
-        -nographic -kernel build/Image -append "$1" < /dev/null > "$out" 2>&1 &
+    # $! must be qemu itself, so it is the last command of each pipeline.
+    if [ -n "${2:-}" ]; then
+        (sleep 1; printf '%b' "$2") | $QEMU -append "$1" > "$out" 2>&1 &
+    else
+        $QEMU -append "$1" < /dev/null > "$out" 2>&1 &
+    fi
     pid=$!
     # Stop as soon as the kernel finishes booting or panics, else after 8s.
     for _ in $(seq 80); do
@@ -55,6 +62,11 @@ check isolate "isolate: pid 6 ran on cpu mask" "selftest isolate: ok"
 
 boot "init=fault_null"
 check init-fault "init: fault_null exited with -1" "boot complete"
+
+boot "init=sh" 'help\nhello\nnope\nfault_null\nexit\n'
+check sh "pyrene sh, type help" "builtins: help, exit" "\[hello exited with 42\]" \
+    "sh: nope: not found" "\[fault_null exited with -1\]" "init: sh exited with 0" \
+    "boot complete"
 
 boot "selftest=ipi"
 check ipi "cpu 1 answered" "cpu 2 answered" "cpu 3 answered" "selftest ipi: ok"
