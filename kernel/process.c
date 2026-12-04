@@ -19,6 +19,7 @@ void enter_user(uintptr_t entry, uintptr_t user_sp, uintptr_t kstack_top)
 static unsigned next_pid = 1;
 static spinlock_t table_lock = SPINLOCK_INIT;
 static LIST_HEAD(table);
+static struct waitqueue exits = WAITQUEUE_INIT(exits);
 
 struct process *current_process(void)
 {
@@ -97,16 +98,32 @@ void process_exit(int code)
     p->root = NULL;
     p->exit_code = code;
     __atomic_store_n(&p->exited, 1, __ATOMIC_RELEASE);
+    wake_all(&exits);
     thread_exit();
 }
 
-/* Waits for a process to exit, frees it and returns its exit code. */
+static int has_exited(void *arg)
+{
+    struct process *p = arg;
+
+    return __atomic_load_n(&p->exited, __ATOMIC_ACQUIRE);
+}
+
+/*
+ * Waits for a process to exit, frees it and returns its exit code. Threads
+ * block; an idle thread (the boot thread running selftests and init) can
+ * only doze until the next interrupt.
+ */
 int process_wait(struct process *p)
 {
     int code;
 
-    while (!__atomic_load_n(&p->exited, __ATOMIC_ACQUIRE))
-        wait_for_interrupt();
+    if (thread_is_idle()) {
+        while (!has_exited(p))
+            wait_for_interrupt();
+    } else {
+        wait_until(&exits, has_exited, p);
+    }
     code = p->exit_code;
 
     uint64_t flags = spin_lock_irqsave(&table_lock);
